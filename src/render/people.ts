@@ -323,7 +323,12 @@ export function portrait(a: Agent, age: number, size = 160): string {
   else if (st === 3) { ctx.moveTo(31, 36); ctx.quadraticCurveTo(33, 22, 48, 22); ctx.quadraticCurveTo(63, 22, 65, 36); ctx.quadraticCurveTo(56, 29, 48, 30); ctx.quadraticCurveTo(39, 29, 31, 36); }
   else { ctx.moveTo(29.5, 42); ctx.bezierCurveTo(28, 26, 38, 20.5, 49, 21); ctx.bezierCurveTo(61, 21.5, 69, 28, 66.5, 41); ctx.quadraticCurveTo(62, 31, 52, 30); ctx.quadraticCurveTo(44, 33, 37, 31); ctx.quadraticCurveTo(32, 34, 29.5, 42); }
   ctx.fill();
-  if (st === 6) { ctx.strokeStyle = ink; ctx.lineWidth = 1.3; ctx.beginPath(); for (let i = 0; i < 9; i++) { const cx = 32 + i * 4, cy = 28.5 + (i % 2) * 3; ctx.moveTo(cx - 6 * Math.cos(0.35), cy - 6 * Math.sin(0.35)); ctx.arc(cx, cy, 6, Math.PI + 0.35, Math.PI * 2 - 0.35); } ctx.stroke(); }
+  if (st === 6) { // curls: soft texture inside, one outline around the whole mass
+    ctx.strokeStyle = rgb(shade(hair, 0.72)); ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < 7; i++) { const cx = 35 + i * 4.3, cy = 29 + (i % 2) * 2.5; ctx.moveTo(cx + 2.4, cy); ctx.arc(cx, cy, 2.4, 0, Math.PI * 1.4); }
+    ctx.stroke();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.ellipse(48, 31, 21.5, 11.5, 0, Math.PI * 1.02, Math.PI * 1.98); ctx.stroke();
+  }
   else if (st !== 4) line(1.3);
   if (st === 1) { ctx.beginPath(); ctx.arc(48, 18.5, 7, 0, Math.PI * 2); ctx.fill(); line(1.3); }
   if (st !== 4) { ctx.strokeStyle = rgb(mix(hair, hex('#fff6de'), 0.35)); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(36, 27); ctx.quadraticCurveTo(42, 23.5, 48, 24); ctx.stroke(); }
