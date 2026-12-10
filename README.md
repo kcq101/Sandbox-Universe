@@ -8,6 +8,10 @@ Everything runs locally in the browser: no backend, no API keys, no external ass
 
 `main` holds the latest tested state; new work happens on `develop` and is merged into `main` once the unit and browser test suites pass.
 
+## Play online
+
+Every push to `main` runs the simulation tests, builds the single-file game, and publishes it to GitHub Pages at https://kcq101.github.io/Sandbox-Universe/ (workflow: `.github/workflows/deploy-pages.yml`). One-time setup: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 ## Run it
 
 ```bash

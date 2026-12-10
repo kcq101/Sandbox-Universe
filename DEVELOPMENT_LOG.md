@@ -22,3 +22,7 @@
 **Milestone 4 — publication.** Single-file build (509 kB, 165 kB gzipped) published as a Claude artifact. Replaced `confirm`/`prompt`/downloads (blocked in the viewer) with in-app dialogs, an inline hamlet name field, and the viewer's downloads capability. Checked inside the viewer: starts, runs, panels open, no errors.
 
 **What is next.** See ROADMAP.md.
+
+## 10 December 2026 — publishing
+
+Added a GitHub Actions workflow that runs the simulation tests, builds the single-file game and deploys it to GitHub Pages on every push to `main`. Rehearsed in a clean checkout (`npm ci`, 19/19 tests, build) before pushing. The build has no absolute or external asset paths, so it works from the `/Sandbox-Universe/` subpath without a Vite `base` setting.
