@@ -5,8 +5,10 @@ import type { SimEvent } from '../sim/types';
 import { Renderer } from '../render/renderer';
 import { BUILDING_FOOTPRINT, clockLabel, dateLabel, seasonOf, MIN_PER_DAY } from '../sim/constants';
 import { lotFree } from '../sim/placement';
-import { getWorld, putWorld } from '../store/db';
-import { Ctx, type AppCtx, type Tab, type Tool, type View, WEATHER_ICON, SEASON_ICON } from './common';
+import { getSave, putWorld } from '../store/db';
+import { awayGameMinutes, awayMode, awayStart, buildDigest, MIN_DIGEST_MINUTES, type AwayMode, type Digest } from '../sim/digest';
+import { Ctx, safeLS, type AppCtx, type Tab, type Tool, type View, WEATHER_ICON, SEASON_ICON } from './common';
+import { AwayDigest, CatchUpCard } from './away';
 import { CharacterPanel, BuildingPanel, EventPanel } from './panels';
 import { PeopleTab, ChronicleTab, VillageTab, BuildTab, InfluenceTab, LabTab } from './tabs';
 
@@ -22,7 +24,6 @@ const TABS: { key: Tab; icon: string; label: string }[] = [
 ];
 
 const params = new URLSearchParams(location.search);
-const safeLS = { get(k: string) { try { return localStorage.getItem(k); } catch { return null; } }, set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } } };
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -43,6 +44,13 @@ export function App() {
   const ask = useCallback((text: string, ok = 'OK') => new Promise<boolean>((resolve) => setDialog({ text, ok, resolve })), []);
   const askRef = useRef(ask); askRef.current = ask;
   const toastId = useRef(1);
+  // while-you-were-away: the catch-up in progress, the digest to show, and when the tab was hidden
+  const busyRef = useRef(false);
+  const hiddenRef = useRef<{ at: number; paused: boolean } | null>(null);
+  const [catching, setCatching] = useState<{ done: number; total: number; minute: number } | null>(null);
+  const [digest, setDigest] = useState<{ d: Digest; mode: AwayMode } | null>(null);
+  const [chron, setChron] = useState({ key: 0, history: false });
+  const digestOpen = useRef(false); digestOpen.current = !!digest; // the world waits behind the digest
 
   const setSpeed = (i: number) => { speedRef.current = i; setSpeedState(i); };
   const toast = useCallback((text: string, ev?: number) => {
@@ -52,7 +60,7 @@ export function App() {
   }, []);
 
   const attach = useCallback((sim: Sim) => {
-    sim.listeners.add((e: SimEvent) => { if (e.importance >= 3 && e.cat !== 'history') toast(e.text, e.id); });
+    sim.listeners.add((e: SimEvent) => { if (!busyRef.current && e.importance >= 3 && e.cat !== 'history') toast(e.text, e.id); });
     simRef.current = sim;
     (window as unknown as Record<string, unknown>).__su = { sim, renderer: rRef.current };
     (window as unknown as Record<string, unknown>).__genesis ??= sim.snapshot();
@@ -74,9 +82,12 @@ export function App() {
     if (params.get('quality') === 'low') r.quality = 'low';
     const boot = async () => {
       let sim: Sim | null = null;
+      let awayMs = 0, paused = false;
       if (!params.get('fresh') && !params.get('seed')) {
-        const st = await getWorld('autosave');
-        if (st && st.version === 1) { try { sim = new Sim(st); } catch { sim = null; } }
+        const save = await getSave('autosave');
+        if (save && save.state.version === 1) {
+          try { sim = new Sim(save.state); awayMs = Date.now() - save.meta.createdAt; paused = !!save.meta.paused; } catch { sim = null; }
+        }
       }
       if (!sim) {
         sim = createWesthaven(Number(params.get('seed') ?? 1847));
@@ -88,14 +99,39 @@ export function App() {
       r.cam.zoom = Number(params.get('zoom') ?? (innerWidth < 700 ? 1.05 : 1.25));
       r.centerOnTile(Number(params.get('x') ?? 28), Number(params.get('y') ?? 28), false);
       setReady(true);
+      if (params.get('away')) { awayMs = Number(params.get('away')) * 60_000; paused = false; }
+      if (awayMs > 0) await catchUp(sim, awayMs, paused);
+    };
+    /** Live through the time the player was away, in slices so the progress card stays responsive. */
+    const catchUp = async (sim: Sim, awayMs: number, paused: boolean) => {
+      const mode = awayMode(safeLS.get('su-away'));
+      const minutes = awayGameMinutes(awayMs, mode, paused);
+      if (minutes <= 0 || busyRef.current) return;
+      busyRef.current = true;
+      r.frame(sim, 0);
+      const start = awayStart(sim.s);
+      let done = 0;
+      const show = minutes >= MIN_DIGEST_MINUTES;
+      if (show) setCatching({ done, total: minutes, minute: sim.s.minute });
+      while (done < minutes) {
+        const t0 = performance.now();
+        while (done < minutes && performance.now() - t0 < 24) { const n = Math.min(60, minutes - done); sim.step(n); done += n; }
+        if (show) setCatching({ done, total: minutes, minute: sim.s.minute });
+        await new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
+      }
+      busyRef.current = false;
+      setCatching(null);
+      if (show) setDigest({ d: buildDigest(sim.s, start, awayMs), mode });
+      autosave(sim);
+      setTick((t) => t + 1);
     };
     boot();
     let last = performance.now(), acc = 0, raf = 0, lastSave = Date.now(), lastDay = -1;
     const loop = (t: number) => {
       const dt = Math.min(0.1, (t - last) / 1000); last = t;
       const sim = simRef.current;
-      if (sim) {
-        acc += dt * SPEEDS[speedRef.current];
+      if (sim && !busyRef.current) {
+        acc += digestOpen.current ? 0 : dt * SPEEDS[speedRef.current];
         let n = Math.floor(acc); acc -= n;
         if (n > 600) { n = 600; acc = 0; }
         if (n > 0) sim.step(n);
@@ -108,7 +144,18 @@ export function App() {
     raf = requestAnimationFrame(loop);
     const onResize = () => r.resize(innerWidth, innerHeight);
     addEventListener('resize', onResize);
-    const onHide = () => { if (document.visibilityState === 'hidden' && simRef.current) autosave(simRef.current); };
+    const onHide = () => {
+      const sim = simRef.current;
+      if (!sim) return;
+      if (document.visibilityState === 'hidden') {
+        if (!hiddenRef.current) hiddenRef.current = { at: Date.now(), paused: speedRef.current === 0 };
+        if (!busyRef.current) autosave(sim);
+      } else if (hiddenRef.current) {
+        const { at, paused } = hiddenRef.current;
+        hiddenRef.current = null;
+        catchUp(sim, Date.now() - at, paused);
+      }
+    };
     document.addEventListener('visibilitychange', onHide);
     const iv = setInterval(() => setTick((x) => x + 1), 300);
     return () => { cancelAnimationFrame(raf); removeEventListener('resize', onResize); clearInterval(iv); document.removeEventListener('visibilitychange', onHide); };
@@ -116,7 +163,7 @@ export function App() {
 
   const autosave = (sim: Sim) => {
     const st = sim.snapshot();
-    putWorld({ id: 'autosave', name: `${st.timelineName} · ${dateLabel(st.minute)}`, timeline: st.timelineName, minute: st.minute, pop: st.agents.filter((a) => a.alive).length, createdAt: Date.now(), kind: 'autosave', seed: st.seed }, st);
+    putWorld({ id: 'autosave', name: `${st.timelineName} · ${dateLabel(st.minute)}`, timeline: st.timelineName, minute: st.minute, pop: st.agents.filter((a) => a.alive).length, createdAt: Date.now(), kind: 'autosave', seed: st.seed, paused: speedRef.current === 0 }, st);
   };
 
   const setView = useCallback((v: View) => {
@@ -269,7 +316,7 @@ export function App() {
               {view?.type === 'building' && <BuildingPanel key={'b' + view.id} id={view.id} />}
               {view?.type === 'event' && <EventPanel key={'e' + view.id} id={view.id} />}
               {!view && tab === 'observe' && <PeopleTab />}
-              {!view && tab === 'chronicle' && <ChronicleTab />}
+              {!view && tab === 'chronicle' && <ChronicleTab key={chron.key} initial={chron.history ? 'history' : 'news'} />}
               {!view && tab === 'village' && <VillageTab />}
               {!view && tab === 'build' && <BuildTab />}
               {!view && tab === 'influence' && <InfluenceTab />}
@@ -290,7 +337,8 @@ export function App() {
               </div>
             </div>
           )}
-          {welcome && (
+          {digest && <AwayDigest d={digest.d} mode={digest.mode} onClose={() => setDigest(null)} onChronicle={(history) => { setChron((c) => ({ key: c.key + 1, history })); setViewState(null); setTab('chronicle'); }} />}
+          {welcome && !digest && !catching && (
             <div className="welcome" data-testid="welcome">
               <div className="card">
                 <div className="kicker">Sandbox Universe</div>
@@ -307,6 +355,7 @@ export function App() {
           )}
         </Ctx.Provider>
       )}
+      {catching && <CatchUpCard name={simRef.current?.s.village.name ?? 'Westhaven'} {...catching} />}
       {!ready && <div className="loading">Growing a world…</div>}
     </div>
   );

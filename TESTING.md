@@ -4,10 +4,10 @@
 
 | Suite | Command | Count | Covers |
 |---|---|---|---|
-| Unit (Vitest, Node) | `npm test` | 19 | world-gen invariants and geography, stable ids, doors/footprints, family structure and pre-history; same-seed determinism; snapshot round-trip; replay with interventions; two-year health on two seeds (population, businesses, hunger, no NaN, elections, caravans, social events, historian); belief spread, multi-hop gossip, fabricated rumours; building placement/demolition; drought, tech, discord, paint, settlements; pathfinding contiguity; lab comparison (variant differs, no-op identical); speed budget |
-| End-to-end (Playwright, Chrome) | `npm run test:e2e` | 24 (12 journeys × desktop 1280×800 and Pixel 7 touch) | welcome; clock advance/pause/speed; people directory → dossier (Overview, Bonds, Mind, Life); tapping a villager on the map; Chronicle → lead story → event inquiry → Historian; Village KPIs → business inspector; Architect placement on the canvas; Influence weather + technology; Lab save/load, snapshot, replay verification, 7-day experiment, branching; persistence across reload; bad import handled; top speed with no page errors |
+| Unit (Vitest, Node) | `npm test` | 22 | world-gen invariants and geography, stable ids, doors/footprints, family structure and pre-history; same-seed determinism; snapshot round-trip; replay with interventions; two-year health on two seeds (population, businesses, hunger, no NaN, elections, caravans, social events, historian); belief spread, multi-hop gossip, fabricated rumours; building placement/demolition; drought, tech, discord, paint, settlements; pathfinding contiguity; lab comparison (variant differs, no-op identical); speed budget; away time by mode (caps, paused world waits); digest drawn only from public recorded events; chunked catch-up identical to a straight run |
+| End-to-end (Playwright, Chrome) | `npm run test:e2e` | 32 (16 journeys × desktop 1280×800 and Pixel 7 touch) | welcome; clock advance/pause/speed; people directory → dossier (Overview, Bonds, Mind, Life); tapping a villager on the map; Chronicle → lead story → event inquiry → Historian; Village KPIs → business inspector; Architect placement on the canvas; Influence weather + technology; Lab save/load, snapshot, replay verification, 7-day experiment, branching; persistence across reload; bad import handled; top speed with no page errors; while-you-were-away after a night away, after a hidden tab returns, and after closing and reopening (autosave); the world waits when paused or set to wait in the Lab |
 
-Last run: 19/19 unit, 24/24 end-to-end.
+Last run: 22/22 unit, 32/32 end-to-end.
 
 ## Visual QA performed
 

@@ -188,3 +188,52 @@ describe('performance', () => {
     expect(sim.s.minute).toBeGreaterThan(3 * MIN_PER_DAY);
   });
 });
+
+describe('while you were away', () => {
+  it('turns real absence into game time by mode, with caps and a paused world waiting', async () => {
+    const { awayGameMinutes, MIN_AWAY_MS } = await import('../../src/sim/digest');
+    const H = 3_600_000;
+    expect(awayGameMinutes(MIN_AWAY_MS - 1, 'gentle', false)).toBe(0);
+    expect(awayGameMinutes(3 * H, 'gentle', false)).toBe(3 * MIN_PER_DAY);
+    expect(awayGameMinutes(100 * H, 'gentle', false)).toBe(7 * MIN_PER_DAY);
+    expect(awayGameMinutes(1 * H, 'full', false)).toBe(7200);
+    expect(awayGameMinutes(100 * H, 'full', false)).toBe(28 * MIN_PER_DAY);
+    expect(awayGameMinutes(5 * H, 'wait', false)).toBe(0);
+    expect(awayGameMinutes(5 * H, 'gentle', true)).toBe(0);
+    expect(awayGameMinutes(Number.NaN, 'gentle', false)).toBe(0);
+  });
+
+  it('builds a digest only from public recorded events and statistics', async () => {
+    const { awayStart, buildDigest } = await import('../../src/sim/digest');
+    const sim = createWesthaven(7);
+    sim.runDays(3);
+    const start = awayStart(sim.s);
+    sim.runDays(7);
+    const d = buildDigest(sim.s, start, 7 * 3_600_000);
+    expect(d.toMinute - d.fromMinute).toBe(7 * MIN_PER_DAY);
+    expect(d.newsCount).toBeGreaterThan(0);
+    expect(d.headlines.length).toBeGreaterThan(0);
+    expect(d.headlines.length).toBeLessThanOrEqual(5);
+    const all = [...d.headlines, ...d.lives, ...d.people.map((p) => p.eventId)];
+    for (const id of all) {
+      const e = sim.s.events[id];
+      expect(e.id).toBe(id);
+      expect(e.minute).toBeGreaterThan(start.minute);
+      expect(e.secret).toBe(false);
+      expect(e.importance).toBeGreaterThanOrEqual(2);
+    }
+    for (const p of d.people) expect(sim.s.agents[p.id].alive).toBe(true);
+    // headlines are ordered most important first
+    const imp = d.headlines.map((id) => sim.s.events[id].importance);
+    expect([...imp].sort((a, b) => b - a)).toEqual(imp);
+    expect(d.after?.pop).toBe(sim.living().length);
+    expect(d.histories.length).toBe(1); // a season ended during the week
+  });
+
+  it('a catch-up run in small chunks equals one run straight through', () => {
+    const a = createWesthaven(99), b = createWesthaven(99);
+    a.step(3000);
+    for (let i = 0; i < 50; i++) b.step(60);
+    expect(a.hash()).toBe(b.hash());
+  });
+});

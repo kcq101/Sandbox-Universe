@@ -10,6 +10,8 @@ export interface SaveMeta {
   createdAt: number;
   kind: 'autosave' | 'save' | 'snapshot';
   seed: number;
+  /** autosave only: whether the world was paused when it was saved (a paused world waits for you) */
+  paused?: boolean;
 }
 interface SaveRow extends SaveMeta { state: string }
 
@@ -58,6 +60,20 @@ export async function getWorld(id: string): Promise<SimState | null> {
       req.onsuccess = () => res(fromRow(req.result as SaveRow | undefined) ?? fromRow(memory.get(id)));
       req.onerror = () => res(fromRow(memory.get(id)));
     } catch { res(fromRow(memory.get(id))); }
+  });
+}
+
+/** A save with its metadata (when it was taken, whether the world was paused). */
+export async function getSave(id: string): Promise<{ meta: SaveMeta; state: SimState } | null> {
+  const db = await open();
+  const split = (r?: SaveRow) => { if (!r) return null; const { state, ...meta } = r; return { meta, state: JSON.parse(state) as SimState }; };
+  if (!db) return split(memory.get(id));
+  return new Promise((res) => {
+    try {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(id);
+      req.onsuccess = () => res(split((req.result as SaveRow | undefined) ?? memory.get(id)));
+      req.onerror = () => res(split(memory.get(id)));
+    } catch { res(split(memory.get(id))); }
   });
 }
 

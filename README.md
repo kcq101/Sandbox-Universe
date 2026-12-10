@@ -29,6 +29,7 @@ Useful URL parameters (dev and build): `?fresh=1` ignore the autosave · `?seed=
 
 - Drag to pan, pinch or scroll to zoom, tap a person or building to inspect it.
 - Space pauses; keys 1–5 set speed; Esc clears the selection or tool.
+- Leave and come back: Westhaven keeps living while you're away (one day per hour, up to a season), then shows a **While you were away** summary. Leave it paused and it waits. Change this in **Lab**.
 - Dock: **People** (directory, follow anyone) · **Chronicle** (newspaper + seasonal historian) · **Village** (world intelligence) · **Build** (Architect) · **Influence** · **Lab** (save, snapshot, branch, experiment, determinism check).
 
 ## Documents

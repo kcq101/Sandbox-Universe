@@ -30,6 +30,12 @@ export type Tool = { kind: 'inspect' } | { kind: 'place'; building: string } | {
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);
 
+/** localStorage that never throws (it can be unavailable inside sandboxed viewers). */
+export const safeLS = {
+  get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+
 export const agentAge = (sim: Sim, a: Agent) => Math.floor(ageOf(a.birthDay, a.alive ? Math.floor(sim.s.minute / MIN_PER_DAY) : a.deathDay));
 
 export function Portrait({ a, size = 48 }: { a: Agent; size?: number }) {

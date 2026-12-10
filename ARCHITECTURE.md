@@ -18,6 +18,7 @@ src/
     narrative.ts    Tier 3: grounded templates for talk and rumour, World Historian, LLM seam
     interventions.ts player powers; each is recorded and becomes an event
     experiment.ts   branch + compare timelines, replay verification
+    digest.ts       while-you-were-away: away time by pace, digest from recorded events and stats
     sim.ts          Sim class: clock, event log, beliefs, memories, snapshot/hash/replay
   render/         Canvas 2D isometric renderer; reads sim state, never writes it
     palette.ts      projection + visual identity
@@ -25,7 +26,7 @@ src/
     sprites.ts      procedural buildings (per trade), construction sites, trees by species/season
     people.ts       live-drawn villagers (walk cycles, tools, age, clothing) and portraits
     renderer.ts     camera, depth sorting, lighting, glows, particles, weather, bubbles, picking
-  ui/             React: HUD, dock, responsive sheet, panels, tabs
+  ui/             React: HUD, dock, responsive sheet, panels, tabs, while-you-were-away screens
   store/db.ts     IndexedDB saves (memory fallback), export/import
 tests/unit        Vitest simulation tests
 tests/e2e         Playwright journeys (desktop + phone)

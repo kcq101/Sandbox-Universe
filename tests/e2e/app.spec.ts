@@ -177,3 +177,79 @@ test('runs at top speed for a while without errors', async ({ page }) => {
   expect(await minute(page)).toBeGreaterThan(600);
   expect(errors).toEqual([]);
 });
+
+/** Pretend the tab was hidden for `hours`, then came back. */
+async function awayFor(page: Page, hours: number) {
+  await page.evaluate((h) => {
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + h * 3_600_000;
+    state = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hours);
+}
+
+test('coming back after a night away shows what happened', async ({ page }) => {
+  const errors = await open(page, '&speed=2&away=540');
+  const digest = page.getByTestId('away-digest');
+  await expect(digest).toBeVisible({ timeout: 30000 });
+  await expect(digest).toContainText('Westhaven lived on for 7 days');
+  await expect(digest).toContainText('You were gone 9 hours');
+  expect(await minute(page)).toBeGreaterThanOrEqual(7 * 1440);
+  // the world waits behind the summary
+  const m = await minute(page);
+  await page.waitForTimeout(700);
+  expect(await minute(page)).toBe(m);
+  // a headline opens the full event
+  await digest.locator('.event-line').first().click();
+  await expect(digest).toHaveCount(0);
+  await expect(page.getByTestId('sheet')).toHaveClass(/open/);
+  await page.waitForTimeout(700);
+  expect(await minute(page)).toBeGreaterThan(m);
+  expect(errors).toEqual([]);
+});
+
+test('a hidden tab catches up when it comes back', async ({ page }) => {
+  const errors = await open(page, '&speed=1');
+  const m0 = await minute(page);
+  await awayFor(page, 3);
+  const digest = page.getByTestId('away-digest');
+  await expect(digest).toBeVisible({ timeout: 30000 });
+  await expect(digest).toContainText('lived on for 3 days');
+  expect(await minute(page)).toBeGreaterThanOrEqual(m0 + 3 * 1440);
+  await page.getByTestId('away-close').click();
+  await expect(digest).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the world waits if you leave it paused or choose so in the Lab', async ({ page }) => {
+  await open(page, '&speed=0');
+  const m0 = await minute(page);
+  await awayFor(page, 3);
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId('away-digest')).toHaveCount(0);
+  expect(await minute(page)).toBe(m0);
+  await clickTab(page, 'lab');
+  await page.getByTestId('away-wait').click();
+  await expect(page.getByTestId('away-wait')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('speed-1').click();
+  await awayFor(page, 3);
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId('away-digest')).toHaveCount(0);
+  expect(await minute(page)).toBeLessThan(m0 + 200);
+});
+
+test('closing the game and reopening it hours later catches up from the autosave', async ({ page }) => {
+  await open(page, '&speed=2');
+  const m0 = await minute(page);
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(1000); // autosave lands in IndexedDB
+  await page.addInitScript(() => { const real = Date.now.bind(Date); Date.now = () => real() + 5 * 3_600_000; });
+  await page.goto('/?nowelcome=1&speed=2');
+  const digest = page.getByTestId('away-digest');
+  await expect(digest).toBeVisible({ timeout: 30000 });
+  await expect(digest).toContainText('lived on for 5 days');
+  expect(await minute(page)).toBeGreaterThanOrEqual(m0 + 5 * 1440);
+});

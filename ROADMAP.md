@@ -19,8 +19,9 @@ Status legend: ✅ implemented and verified · 🟡 partial · ⬜ planned
 | 11 | Interventions | ✅ 14 world events, techs, tax, buildings, terrain, hamlets, relationships, lightning, gifts |
 | 12 | Save and restore | ✅ IndexedDB + memory fallback, export/import |
 | 13 | Works on a mobile browser | ✅ tested at Pixel 7 size with touch |
-| 14 | Playwright covers major journeys | ✅ 24 tests |
+| 14 | Playwright covers major journeys | ✅ 32 tests |
 | 15 | No known critical runtime failures | ✅ none observed |
+| — | Persistent world while away (added 10 Dec) | ✅ catch-up on return, digest of recorded events, player-chosen pace |
 
 ## Partially implemented
 

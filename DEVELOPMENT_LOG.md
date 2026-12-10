@@ -38,3 +38,15 @@ The sponsor's note: "the graphics could use some polish." Phone screenshots show
 - **Winter.** The ground is now snow-covered rather than leopard-spotted, and roads take one even snowy tone instead of alternating stripes.
 
 Frame rate after the pass matches before it (desktop 60 fps, phone ~30 fps at DPR 2–3 in software rendering). 19/19 unit and 24/24 end-to-end tests pass.
+
+## 10 December 2026 — while you were away
+
+Westhaven now keeps living when you leave, and tells you what happened when you return.
+
+- **When it runs.** On reopening (from the autosave's timestamp) or when a hidden tab becomes visible again. Absences under 10 minutes are ignored. A world left paused waits.
+- **How much time passes.** A Lab setting with three paces: *Waits for you*; *Lives on gently* (default: one game day per real hour, up to a season); *Lives on at 1×* (the same pace as 1× speed, up to a year). Capped so a long trip never returns you to an unrecognisable village.
+- **The catch-up.** Runs the ordinary simulation in slices with a progress card, so it is exactly what would have happened had you watched (a unit test checks chunked and straight runs give the same world). The map is frozen behind the card rather than flickering through days and nights. Toasts are held back during it.
+- **The digest.** Built only from public recorded events and the daily statistics: people, mood, bread price and treasury with changes; up to five headlines; births, deaths and arrivals; up to three villagers most involved, to follow; a link to any historian's account written meanwhile. Tapping anything opens it. The world waits while the digest is open.
+- Fixed a wording slip found while reading digests ("fed 1 struggling households").
+
+Tests: 22 unit, 32 end-to-end, all passing.

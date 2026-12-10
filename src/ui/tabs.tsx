@@ -7,7 +7,8 @@ import { INTERVENTIONS } from '../sim/interventions';
 import { VARIATIONS, compareTimelines, verifyReplay, type Comparison } from '../sim/experiment';
 import { createWesthaven } from '../sim/genesis';
 import { Sim } from '../sim/sim';
-import { useApp, Portrait, Spark, EventLine, AgentLink, Section, CatDot, moodWord, agentAge } from './common';
+import { useApp, Portrait, Spark, EventLine, AgentLink, Section, CatDot, moodWord, agentAge, safeLS } from './common';
+import { AWAY_MODES, awayMode, type AwayMode } from '../sim/digest';
 import { CAT_COLOR } from '../render/palette';
 import { putWorld, listWorlds, getWorld, deleteWorld, downloadJSON, prepareDownloads, type SaveMeta } from '../store/db';
 import { useEffect } from 'react';
@@ -50,11 +51,11 @@ export function PeopleTab() {
 
 const CATS = ['all', 'economy', 'family', 'social', 'politics', 'conflict', 'environment', 'emergency', 'discovery', 'migration', 'construction', 'intervention'];
 
-export function ChronicleTab() {
+export function ChronicleTab({ initial = 'news' }: { initial?: 'news' | 'history' }) {
   const { sim, setView } = useApp();
   const [cat, setCat] = useState('all');
   const [minor, setMinor] = useState(false);
-  const [mode, setMode] = useState<'news' | 'history'>('news');
+  const [mode, setMode] = useState<'news' | 'history'>(initial);
   const [limit, setLimit] = useState(80);
   const evs = sim.s.events.filter((e) => (e.cat !== 'history' || e.type === 'chronicle_begins') && !e.secret && (minor ? e.importance >= 1 : e.importance >= 2) && (cat === 'all' || e.cat === cat) && e.type !== 'season');
   const shown = evs.slice(-limit).reverse();
@@ -309,6 +310,7 @@ export function LabTab() {
           {!saves.length && <p className="note dim">No saved worlds yet. The world also autosaves every in-game day.</p>}
         </div>
       </Section>
+      <AwaySetting />
       <Section title="Run an experiment">
         <p className="note dim">Copies the present world twice, changes one condition in the second copy, and runs both forward with the same dice. Any difference comes from your change.</p>
         <div className="exp-form">
@@ -329,6 +331,19 @@ export function LabTab() {
         <div className="exp-form"><input value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} placeholder="seed" /><button className="btn" onClick={async () => { if (await app.ask('Start a new Westhaven with this seed? Unsaved progress will be lost.', 'Generate')) { replaceSim(createWesthaven(Number(seed) || 1)); toast(`A new Westhaven (seed ${seed})`); } }}>🌱 Generate</button></div>
       </Section>
     </div>
+  );
+}
+
+function AwaySetting() {
+  const [mode, setMode] = useState<AwayMode>(() => awayMode(safeLS.get('su-away')));
+  const choose = (m: AwayMode) => { setMode(m); safeLS.set('su-away', m); };
+  return (
+    <Section title="While you're away">
+      <div className="seg" role="radiogroup" aria-label="While you're away">
+        {AWAY_MODES.map((m) => <button key={m.key} role="radio" aria-checked={mode === m.key} className={mode === m.key ? 'on' : ''} data-testid={`away-${m.key}`} onClick={() => choose(m.key)}>{m.label}</button>)}
+      </div>
+      <p className="note dim">{AWAY_MODES.find((m) => m.key === mode)!.desc}{mode !== 'wait' ? ' If you leave it paused, it waits. When you come back you get a summary of what happened.' : ''}</p>
+    </Section>
   );
 }
 

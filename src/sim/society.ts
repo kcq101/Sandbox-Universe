@@ -66,7 +66,7 @@ function foodRelief(sim: Sim) {
   }
   if (fed && v.reliefDays === 0) {
     const elder = sim.agent(v.elderId);
-    sim.addEvent({ cat: 'politics', type: 'relief', importance: 2, text: `The village stores fed ${fed} struggling households${elder ? ` on ${fullName(elder)}'s order` : ''}`, actors: elder ? [elder.id] : [], buildingId: s.buildings.find((b) => b.kind === 'hall')?.id ?? -1 });
+    sim.addEvent({ cat: 'politics', type: 'relief', importance: 2, text: `The village stores fed ${fed === 1 ? 'one struggling household' : `${fed} struggling households`}${elder ? ` on ${fullName(elder)}'s order` : ''}`, actors: elder ? [elder.id] : [], buildingId: s.buildings.find((b) => b.kind === 'hall')?.id ?? -1 });
   }
 }
 
