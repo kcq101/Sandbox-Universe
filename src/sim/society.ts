@@ -427,7 +427,10 @@ export function newHousehold(sim: Sim, name: string, homeId: number): Household 
   const hh: Household = { id: sim.s.nextId.household++, name, members: [], homeId, purse: 0, pantry: {}, furniture: 0, foundedDay: sim.day, wealthHistory: [] };
   sim.s.households.push(hh);
   const b = sim.building(homeId);
-  if (b) { b.householdId = hh.id; b.vacantSince = -1; }
+  if (b) {
+    b.householdId = hh.id; b.vacantSince = -1;
+    if (b.kind !== 'farmhouse' && !sim.s.households.some((h) => h !== hh && h.members.length && b.name.startsWith(h.name + ' '))) b.name = `${name} ${b.kind === 'cottage' ? 'Cottage' : 'House'}`;
+  }
   return hh;
 }
 
