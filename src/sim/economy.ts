@@ -209,7 +209,7 @@ function buyInputs(sim: Sim) {
     if (biz.kind === 'bakery' && (biz.inventory.bread ?? 0) < (pop * 0.7) / bakeries) needs.push(['grain', Math.min(16 * staff, (pop * 0.8) / bakeries)]);
     if (biz.kind === 'smithy' && (biz.inventory.tools ?? 0) < 5) needs.push(['ore', 1.4 * staff], ['wood', 0.6 * staff]);
     if (biz.kind === 'carpentry' && (biz.inventory.furniture ?? 0) < 4) needs.push(['wood', 2.5 * staff]);
-    if (biz.kind === 'tavern') needs.push(['produce', 6], ['fish', 4]);
+    if (biz.kind === 'tavern') needs.push(['produce', 6], ['fish', 4], ['grain', 5]); // grain for brewing ale
     for (const [g, target] of needs) {
       const want = Math.max(0, target - (biz.inventory[g] ?? 0));
       const price = m.price[g];
@@ -236,7 +236,7 @@ function sellToExchange(sim: Sim) {
       const room = Math.max(0, storeTarget(sim, g) - m.stock[g]);
       const bid = m.price[g] * 0.9;
       const stockpiling = g === 'grain' && m.stock[g] < storeTarget(sim, g);
-      const affordable = (Math.max(0, v.treasury - 100) * (stockpiling ? 0.6 : 0.35)) / bid;
+      const affordable = (Math.max(0, v.treasury - (stockpiling ? 40 : 100)) * (stockpiling ? 0.75 : 0.35)) / bid;
       const sold = Math.min(units, room, affordable);
       if (sold < 0.2) continue;
       biz.inventory[g] = units - sold;
@@ -367,8 +367,13 @@ export function endOfDayEconomy(sim: Sim) {
       for (const gg of def.sellsRetail) biz.prices[gg] = Math.round(costFloor(sim, biz, gg) * biz.markup * 100) / 100;
     }
     if (biz.kind === 'tavern') {
-      const foodCost = (m.price.produce + m.price.fish) / 2;
-      biz.mealPrice = clamp(biz.mealPrice * (biz.todaySales > 6 ? 1.03 : biz.todaySales < 2 ? 0.97 : 1), foodCost * 0.6 + 3, 16);
+      // a meal is half a portion of produce or fish plus the cook's time, marked up like any shop:
+      // the markup creeps up while the tables are full and falls when they are empty
+      const cost = ((m.price.produce + m.price.fish) / 2) * 0.5 + biz.wage / 10;
+      const greed = owner ? (owner.traits.ambition - owner.traits.agreeableness) * 0.25 : 0;
+      if (biz.todaySales > 6) biz.markup += 0.03; else if (biz.todaySales < 2) biz.markup -= 0.04;
+      biz.markup = clamp(biz.markup, 1.2, 1.9 + greed);
+      biz.mealPrice = Math.round(cost * biz.markup * 100) / 100;
     }
     // ledger
     const profit = biz.todayIncome - biz.todayExpense - (staff === 0 ? 0 : 0);
@@ -381,6 +386,8 @@ export function endOfDayEconomy(sim: Sim) {
     biz.daysLosing = losing && !offSeason ? biz.daysLosing + 1 : Math.max(0, biz.daysLosing - (tech(sim, 'bookkeeping') ? 2 : 1));
     biz.todayIncome = 0; biz.todayExpense = 0; biz.todaySales = 0; biz.produced = 0;
   }
+
+  importStaples(sim);
 
   // market prices follow stock vs demand
   for (const g of GOODS) {
@@ -409,8 +416,27 @@ export function endOfDayEconomy(sim: Sim) {
   // weekly trade caravan
   if (dayOfSeason(day) === 3 || dayOfSeason(day) === 6) caravan(sim, -1);
 
-  // weekly hearth tax on household savings above a comfortable floor
-  if (dayOfSeason(day) === 7) for (const hh of s.households) { if (!hh.members.length) continue; const t = Math.max(0, hh.purse - 60) * s.village.taxRate * 0.25; hh.purse -= t; s.village.treasury += t; }
+  // weekly hearth tax on household savings above a comfortable floor, steeper on large fortunes
+  // (a quarter of the market tax rate on savings from 60 to 300 coins, three quarters of it above 300)
+  if (dayOfSeason(day) === 7) for (const hh of s.households) {
+    if (!hh.members.length) continue;
+    const t = (Math.max(0, Math.min(hh.purse, 300) - 60) * 0.25 + Math.max(0, hh.purse - 300) * 0.75) * s.village.taxRate;
+    hh.purse -= t; s.village.treasury += t;
+  }
+  // and, the same day, alms for families with nothing, paid from whatever the treasury holds above a reserve
+  if (dayOfSeason(day) === 7 && s.village.treasury > 400) {
+    const poor = s.households.filter((h) => h.members.length && h.purse < 15).sort((a, b) => a.purse - b.purse);
+    let paid = 0, n = 0;
+    for (const h of poor) {
+      const amt = Math.round(Math.min(10 * h.members.length, (s.village.treasury - 400) * 0.1));
+      if (amt < 3) break;
+      h.purse += amt; s.village.treasury -= amt; paid += amt; n++;
+    }
+    if (n) {
+      const well = s.buildings.find((b) => b.kind === 'well');
+      sim.addEvent({ cat: 'politics', type: 'alms', importance: 1, noBeliefs: true, text: `The village paid ${paid} coins in alms to ${n === 1 ? 'one poor household' : `${n} poor households`}`, x: well?.door.x ?? -1, y: well?.door.y ?? -1, data: { paid, households: n } });
+    }
+  }
   // furniture slowly wears out
   for (const hh of s.households) hh.furniture = Math.max(0, hh.furniture * 0.993);
 
@@ -503,6 +529,37 @@ export function caravan(sim: Sim, causeId: number) {
     detail: `The treasury ${income - spend >= 0 ? 'gained' : 'spent'} ${Math.abs(Math.round(income - spend))} coins.`,
     x: well?.door.x ?? -1, y: well?.door.y ?? -1, causes: causeId >= 0 ? [causeId] : [], noBeliefs: !big,
     data: { income: Math.round(income), spend: Math.round(spend) },
+  });
+}
+
+/**
+ * When the village store runs low (above all in winter), the treasury buys grain and produce from
+ * lowland traders at a premium and sells them on at the usual stall price. The treasury eats the
+ * difference: that is what a store is for. It keeps a reserve, so a poor village can still go short.
+ */
+function importStaples(sim: Sim) {
+  const s = sim.s, m = s.market, v = s.village;
+  const bought: string[] = [];
+  let spent = 0;
+  for (const g of ['grain', 'produce'] as Good[]) {
+    const target = marketTarget(sim, g);
+    if (m.stock[g] >= target * 0.6) continue;
+    const cost = BASE_PRICE[g] * 1.5;
+    const units = Math.min(target - m.stock[g], Math.max(0, (v.treasury - 150) * 0.4) / cost);
+    if (units < 2) continue;
+    m.stock[g] += units; v.treasury -= units * cost; spent += units * cost;
+    bought.push(`${Math.round(units)} ${GOOD_LABEL[g].toLowerCase()}`);
+  }
+  if (!bought.length) return;
+  // the first delivery of a season is news; the rest are routine
+  const seasonStart = sim.day - dayOfSeason(sim.day) + 1;
+  const first = !s.events.slice(-300).some((e) => e.type === 'grain_import' && e.day >= seasonStart);
+  const well = s.buildings.find((b) => b.kind === 'well');
+  sim.addEvent({
+    cat: 'economy', type: 'grain_import', importance: first ? 2 : 1, noBeliefs: !first,
+    text: `Carts from the lowlands refilled the village store with ${bought.join(' and ')}`,
+    detail: `The treasury paid ${Math.round(spent)} coins, above the stall price, to keep food affordable.`,
+    x: well?.door.x ?? -1, y: well?.door.y ?? -1, data: { spent: Math.round(spent) },
   });
 }
 

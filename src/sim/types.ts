@@ -329,6 +329,8 @@ export interface Village {
   priceSpike: boolean;
   caravanEvery: number;
   festivalDay: number;
+  /** the village's shared spirits, -20..20: lifted by festivals and good news, dragged down by deaths and disasters; fades daily (absent in older saves) */
+  spirit?: number;
   stats: { day: number; pop: number; happiness: number; wealth: number; foodPrice: number; employed: number; businesses: number; treasury: number; gini: number }[];
 }
 

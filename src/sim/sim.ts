@@ -5,7 +5,7 @@ import { PathFinder } from './world';
 import { MIN_PER_DAY, TICK, dayOf, hourOf } from './constants';
 import { agentMinute, agentTick, conversations } from './agents';
 import { endOfDayEconomy, hourlyEconomy } from './economy';
-import { dailySociety, hourlySociety } from './society';
+import { dailySociety, hourlySociety, liftSpirits } from './society';
 import { dailyEnvironment, hourlyEnvironment } from './environment';
 import { applyIntervention } from './interventions';
 import { distortClaim } from './narrative';
@@ -110,6 +110,7 @@ export class Sim {
       }
     }
     s.events.push(ev);
+    liftSpirits(this, ev);
     if (inp.life !== false && ev.importance >= 2) for (const id of ev.actors) this.agent(id)?.life.push(ev.id);
     if (!inp.noBeliefs && (ev.importance >= 2 || ev.cat === 'conflict')) {
       for (const id of ev.actors) this.giveBelief(this.agent(id), ev, 'involved', -1, 1, ev.text, false);

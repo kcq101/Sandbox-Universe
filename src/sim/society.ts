@@ -70,8 +70,23 @@ function foodRelief(sim: Sim) {
   }
 }
 
+/** How much a public event lifts or sinks the whole village's spirits. */
+const SPIRIT: Record<string, number> = {
+  wedding: 4, birth: 2, business_opened: 2, bumper_harvest: 6, shortage_over: 5, discovery: 4, tech: 4, elected: 2, rescue: 3,
+  drought_end: 4, arrival: 1, coming_of_age: 1, fish_bloom: 2,
+  death: -5, fire: -6, destroyed: -8, storm: -3, flood: -5, food_shortage: -8, harsh_winter: -5, blight: -5, drought: -4,
+  business_closed: -3, brawl: -3, departure: -2, price_spike: -3, treasury_lost: -4, laid_off: -1,
+};
+export function liftSpirits(sim: Sim, ev: { type: string; importance: number; secret: boolean }) {
+  const d = SPIRIT[ev.type];
+  if (!d || ev.secret) return;
+  const v = sim.s.village;
+  v.spirit = clamp((v.spirit ?? 0) + d * (ev.type === 'death' && ev.importance >= 4 ? 1.6 : 1), -20, 20);
+}
+
 function festival(sim: Sim) {
   const s = sim.s;
+  s.village.spirit = clamp((s.village.spirit ?? 0) + 10, -20, 20);
   for (const a of s.agents) {
     if (!a.alive) continue;
     a.needs.fun = clamp(a.needs.fun + 40, 0, 100);
@@ -85,6 +100,7 @@ function festival(sim: Sim) {
 export function dailySociety(sim: Sim) {
   const s = sim.s;
   const day = sim.day;
+  s.village.spirit = (s.village.spirit ?? 0) * 0.8;
   for (const a of s.agents) {
     if (!a.alive) continue;
     // hunger bookkeeping and memory decay
@@ -749,10 +765,11 @@ function businessReviews(sim: Sim) {
       }
       continue;
     }
-    // prospering: generous owners share gains
-    if (biz.cash > biz.wage * staff.length * 8 + 120 && staff.length && sim.rng.chance(0.15)) {
+    // prospering: generous owners share gains (judged on the week's takings, since profits are drawn out daily)
+    const week = biz.ledger.slice(-7).reduce((tt, l) => tt + l.income - l.expense, 0);
+    if (week > biz.wage * staff.length * 2.5 + 40 && biz.wage < def.wage * 1.6 && staff.length && sim.rng.chance(0.15)) {
       const choice = deliberate(sim, owner, `${biz.name} is doing well`, [
-        { key: 'raise', label: 'Raise wages', score: t.agreeableness * 0.8 + (owner.orgs.length ? 0.1 : 0), factors: [`Cash ${Math.round(biz.cash)}c`] },
+        { key: 'raise', label: 'Raise wages', score: t.agreeableness * 0.8 + (owner.orgs.length ? 0.1 : 0) + Math.min(0.3, week / 1500), factors: [`${Math.round(week)}c profit this week`, `${staff.length} on the payroll`] },
         { key: 'keep', label: 'Keep the profits', score: t.ambition * 0.6 + (1 - t.agreeableness) * 0.4, factors: ['Saving for a rainy day'] },
       ]);
       if (choice === 'raise') {

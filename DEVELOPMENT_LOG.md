@@ -64,3 +64,20 @@ The sponsor noticed that villagers only traded one-liners ("Did you hear?" … "
 Also recorded the balance findings and the LLM plan in ROADMAP.md.
 
 Tests: 26 unit, 32 end-to-end, all passing.
+
+## 10 December 2026 — balance pass
+
+Two simulated years on three villages showed one family ending up with 71–84% of all household savings, bread jumping to 2.7× in winter, and village mood stuck between 59 and 66.
+
+**Causes found.** The single tavern raised its meal price a little every day until the cap of 16 coins, about ten times the food in it, and sold drinks that cost nothing to make: the tavern family drew ~70 coins a day while most others were near zero. Separately, the village exchange could not afford to stockpile enough grain at harvest, so the store ran out partway through each winter and grain hit 3.5× its normal price. Mood averaged every memory a villager ever had equally, so no single wedding or death moved it.
+
+**Changes.**
+- Tavern meals are priced like other shops: the cost of the food and cook's time, times a markup that rises when tables are full and falls when empty (about 5–8 coins). Ale is brewed from grain the tavern buys.
+- Hearth tax is steeper on large savings (a quarter of the market tax rate from 60 to 300 coins, three quarters above 300), and the same day the treasury pays alms to families with almost nothing, out of whatever it holds above a reserve.
+- Owners decide on raises by the week's profit (profits are drawn out daily, so cash on hand never looked high enough before).
+- When the store runs low, the treasury buys grain and produce from lowland carts at a premium and sells at the usual stall price; it may also dig deeper into the treasury to stockpile grain at harvest.
+- Mood now has fresh feelings (recent memories, fading over a few days) and shared village spirits (festivals, weddings and good harvests lift them; deaths, fires, floods and shortages sink them; they fade by a fifth each day).
+
+**Results** (averages over three villages, two years): Gini at two years 0.59 (was 0.86); richest family's share 26% (was 77%); end-of-winter bread 4.3c (was 5.8c, base 3.5c); grain no longer runs out. Over four years the economy holds steady (Gini 0.53–0.62, treasury 800–1,700c, population 54–65). Newlyweds' mood rises to the high 80s and settles over a week; the bereaved drop to the 40s and recover over days. Births across 12 further villages were unchanged by the mood change (49 vs 48).
+
+Tests: 27 unit (two-year balance guards and a spirits test added), 32 end-to-end, all passing.

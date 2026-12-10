@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWesthaven } from '../../src/sim/genesis';
 import { Sim } from '../../src/sim/sim';
-import { MIN_PER_DAY, ageOf } from '../../src/sim/constants';
+import { MIN_PER_DAY, ageOf, BASE_PRICE } from '../../src/sim/constants';
 import { walkable } from '../../src/sim/world';
 import { compareTimelines, VARIATIONS, verifyReplay } from '../../src/sim/experiment';
 
@@ -95,8 +95,27 @@ describe('living simulation (multi-year health)', () => {
       expect(types.has('caravan')).toBe(true);
       expect(['romance', 'wedding', 'birth', 'friendship'].some((t) => types.has(t))).toBe(true);
       expect(s.histories.length).toBeGreaterThanOrEqual(7);
+      // balance: no runaway fortunes, no famine-priced winters, the store never empties
+      const stats = s.village.stats.filter((x) => x.day >= 0);
+      expect(stats[stats.length - 1].gini).toBeLessThan(0.75);
+      const purses = s.households.filter((h) => h.members.length).map((h) => Math.max(0, h.purse));
+      expect(Math.max(...purses) / purses.reduce((a, b) => a + b, 0)).toBeLessThan(0.45);
+      for (const st of stats) expect(st.foodPrice).toBeLessThan(BASE_PRICE.bread * 1.9);
+      for (const day of [27, 55]) expect(s.market.history.find((h) => h.day === day)!.stock.grain).toBeGreaterThan(10);
+      for (const b of s.businesses) if (b.open && b.kind === 'tavern') expect(b.mealPrice).toBeLessThan(12);
     }, 60000);
   }
+
+  it('moods rise and fall with what happens, then fade', () => {
+    const sim = createWesthaven(7);
+    sim.runDays(2);
+    const before = sim.s.village.spirit ?? 0;
+    sim.intervene('festival'); // tonight, at six
+    sim.step(18 * 60 + 1);
+    expect(sim.s.village.spirit ?? 0).toBeGreaterThan(before + 5);
+    sim.runDays(10);
+    expect(Math.abs(sim.s.village.spirit ?? 0)).toBeLessThan(6);
+  });
 });
 
 describe('knowledge, beliefs and rumor', () => {

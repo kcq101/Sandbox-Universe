@@ -36,7 +36,7 @@ Status legend: ✅ implemented and verified · 🟡 partial · ⬜ planned
 Refine Westhaven before expanding outward. Findings behind this order (two simulated years, seeds 1847 and 7): wealth inequality climbs from Gini 0.21 to 0.83–0.88; bread spikes to 2–2.7× in winter; village mood stays within 59–66 whatever happens; the first week is the quietest (5–6 notable stories, one big one).
 
 1. ✅ Real conversations: 2–6 line exchanges grounded in what both speakers know and feel (10 Dec).
-2. ⬜ Balance pass: runaway inequality (taxes, wages, inheritance, spending by the rich), winter bread spikes, wider mood swings after weddings, deaths and disasters.
+2. ✅ Balance pass (10 Dec): tavern meals priced from cost, ale brewed from grain, steeper hearth tax on large savings, wage rises judged on weekly profit, weekly alms, grain imports when the store runs low, fresh feelings and shared village spirits in mood. Gini at two years 0.49–0.64 (was 0.83–0.88); richest family's share ~26% (was 71–84%); bread at the end of winter ~1.5× spring (was up to 2.7×).
 3. ⬜ Storylines: feuds, courtships, business rivalries and secrets that build over weeks; the Chronicle follows them as serials; two seeded in week one.
 4. ⬜ Attachment: favourite villagers, family tree and relationship map, favourites first in the away digest.
 5. ⬜ Visible feelings on the map: mourning, celebrations, empty stalls in a shortage.

@@ -125,7 +125,8 @@ function arrive(sim: Sim, a: Agent) {
       dur = h >= 17 ? clamp((22.5 - h) * 60 + r.int(-30, 30), 40, 200) : 60 + r.int(0, 60);
       const tav = act.data >= 0 ? sim.business(act.data) : undefined;
       const hh = sim.household(a.householdId);
-      if (tav && hh && hh.purse > 10) { const drink = 2.5; hh.purse -= drink; tav.cash += drink * (1 - sim.s.village.taxRate); sim.s.village.treasury += drink * sim.s.village.taxRate; tav.todayIncome += drink; tav.todaySales += 0.3; }
+      // a mug of ale, brewed from the tavern's grain
+      if (tav && hh && hh.purse > 10 && (tav.inventory.grain ?? 0) >= 0.3) { const drink = 2.5; tav.inventory.grain! -= 0.3; hh.purse -= drink; tav.cash += drink * (1 - sim.s.village.taxRate); sim.s.village.treasury += drink * sim.s.village.taxRate; tav.todayIncome += drink; tav.todaySales += 0.3; }
       break;
     }
     case 'visit': dur = 60 + r.int(0, 60); break;
@@ -591,13 +592,22 @@ function updateMood(sim: Sim, a: Agent) {
     else if (r.tag === 'enemy') bonds -= 8;
   }
   bonds = clamp(bonds, 0, 100);
-  let mv = 0, mw = 0;
-  for (const m of a.memories) { mv += m.valence * m.weight; mw += m.weight; }
+  // the colour of one's life so far (older memories count for less), and the feelings of the last few days
+  let mv = 0, mw = 0, feel = 0;
+  const today = sim.day;
+  for (const m of a.memories) {
+    const age = Math.max(0, today - m.day);
+    const keep = 0.35 + 0.65 * Math.exp(-age / 14);
+    mv += m.valence * m.weight * keep; mw += m.weight * keep;
+    feel += m.valence * m.weight * Math.exp(-age / 3);
+  }
   const memory = 50 + 50 * (mw > 0 ? mv / Math.max(mw, 1.2) : 0);
+  const fresh = clamp(feel * 18, -30, 25);
+  const spirit = (sim.s.village.spirit ?? 0) * (0.45 + 0.3 * a.traits.extraversion);
   const comfort = hh ? clamp(hh.furniture / Math.max(1, hh.members.length), 0, 1.2) * 60 + 30 : 20;
   const work = a.occupation === 'unemployed' ? 25 : 60;
   const mood = needsAvg * 0.36 + wealth * 0.14 + bonds * 0.18 + memory * 0.18 + comfort * 0.07 + work * 0.07;
-  a.mood = clamp(mood + (a.traits.neuroticism - 0.5) * -10, 0, 100);
+  a.mood = clamp(mood + fresh + spirit + (a.traits.neuroticism - 0.5) * -10, 0, 100);
   a.happiness += (a.mood - a.happiness) * 0.025;
 }
 
