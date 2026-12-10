@@ -1,14 +1,17 @@
 {
   "name": "sandbox-universe",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "0.1.0",
+  "description": "Sandbox Universe \u2014 a living, persistent world simulation. Initial world: Westhaven.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "sim:headless": "tsx scripts/headless.ts"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -24,5 +27,7 @@
     "vite": "^8.4.2",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
-  }
+  },
+  "type": "module",
+  "private": true
 }

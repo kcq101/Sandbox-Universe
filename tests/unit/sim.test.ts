@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { createWesthaven } from '../../src/sim/genesis';
+import { Sim } from '../../src/sim/sim';
+import { MIN_PER_DAY, ageOf } from '../../src/sim/constants';
+import { walkable } from '../../src/sim/world';
+import { compareTimelines, VARIATIONS, verifyReplay } from '../../src/sim/experiment';
+
+describe('world generation', () => {
+  const sim = createWesthaven(1847);
+  const s = sim.s;
+  it('creates 40–60 villagers with stable ids', () => {
+    expect(s.agents.length).toBeGreaterThanOrEqual(40);
+    expect(s.agents.length).toBeLessThanOrEqual(60);
+    s.agents.forEach((a, i) => expect(a.id).toBe(i));
+    s.buildings.forEach((b, i) => expect(b.id).toBe(i));
+    s.households.forEach((h, i) => expect(h.id).toBe(i));
+    s.businesses.forEach((b, i) => expect(b.id).toBe(i));
+  });
+  it('has the required geography', () => {
+    const types = new Set(s.world.tiles.map((t) => t.t));
+    for (const t of ['grass', 'forest', 'water', 'farmland', 'road', 'plaza', 'rock', 'ore', 'sand']) expect(types.has(t as never)).toBe(true);
+    const kinds = new Set(s.buildings.map((b) => b.kind));
+    for (const k of ['hall', 'market', 'tavern', 'bakery', 'farmhouse', 'house', 'well', 'dock', 'mine', 'quarry', 'lumber']) expect(kinds.has(k as never)).toBe(true);
+  });
+  it('gives every household a home and every business a building', () => {
+    for (const h of s.households) if (h.members.length) expect(s.buildings[h.homeId]?.householdId).toBe(h.id);
+    for (const b of s.businesses) expect(s.buildings[b.buildingId]?.businessId).toBe(b.id);
+  });
+  it('places doors on walkable tiles and marks footprints', () => {
+    for (const b of s.buildings) {
+      expect(walkable(s.world, b.door.x, b.door.y)).toBe(true);
+      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) expect(s.world.tiles[y * s.world.w + x].b).toBe(b.id);
+    }
+  });
+  it('creates varied ages, families, occupations and a recorded past', () => {
+    const ages = s.agents.map((a) => ageOf(a.birthDay, 0));
+    expect(Math.min(...ages)).toBeLessThan(6);
+    expect(Math.max(...ages)).toBeGreaterThan(65);
+    expect(s.agents.filter((a) => a.spouseId >= 0).length).toBeGreaterThanOrEqual(16);
+    expect(new Set(s.agents.map((a) => a.occupation)).size).toBeGreaterThanOrEqual(10);
+    expect(s.events.filter((e) => e.cat === 'history').length).toBeGreaterThan(40);
+    expect(s.village.elderId).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('determinism', () => {
+  it('same seed → identical world after several days', () => {
+    const a = createWesthaven(42), b = createWesthaven(42);
+    a.runDays(4); b.runDays(4);
+    expect(a.hash()).toBe(b.hash());
+  });
+  it('different seeds → different worlds', () => {
+    expect(createWesthaven(1).hash()).not.toBe(createWesthaven(2).hash());
+  });
+  it('snapshot round-trips exactly and continues identically', () => {
+    const a = createWesthaven(7);
+    a.runDays(2);
+    const b = Sim.fromState(a.snapshot());
+    expect(b.hash()).toBe(a.hash());
+    a.runDays(2); b.runDays(2);
+    expect(b.hash()).toBe(a.hash());
+  });
+  it('replays recorded interventions to the same present', () => {
+    const sim = createWesthaven(11);
+    sim.runDays(1);
+    const snap = sim.snapshot();
+    sim.step(300); sim.intervene('rain');
+    sim.step(500); sim.intervene('newcomers');
+    sim.step(700); sim.intervene('gift_treasury', { amount: 123 });
+    sim.runDays(1);
+    const r = verifyReplay(snap, sim);
+    expect(r.ok).toBe(true);
+  });
+});
+
+describe('living simulation (multi-year health)', () => {
+  for (const seed of [1847, 99]) {
+    it(`seed ${seed}: stays alive and functioning for two years`, () => {
+      const sim = createWesthaven(seed);
+      sim.runDays(56);
+      const s = sim.s;
+      const live = s.agents.filter((a) => a.alive);
+      expect(live.length).toBeGreaterThan(40);
+      expect(s.businesses.filter((b) => b.open).length).toBeGreaterThanOrEqual(8);
+      const hungry = live.filter((a) => a.needs.hunger < 15).length;
+      expect(hungry / live.length).toBeLessThan(0.4);
+      // no NaN anywhere in the economy
+      for (const h of s.households) expect(Number.isFinite(h.purse)).toBe(true);
+      for (const b of s.businesses) expect(Number.isFinite(b.cash)).toBe(true);
+      for (const g of Object.values(s.market.price)) expect(Number.isFinite(g)).toBe(true);
+      expect(Number.isFinite(s.village.treasury)).toBe(true);
+      // emergent social and economic life happened
+      const types = new Set(s.events.map((e) => e.type));
+      expect(types.has('elected')).toBe(true);
+      expect(types.has('caravan')).toBe(true);
+      expect(['romance', 'wedding', 'birth', 'friendship'].some((t) => types.has(t))).toBe(true);
+      expect(s.histories.length).toBeGreaterThanOrEqual(7);
+    }, 60000);
+  }
+});
+
+describe('knowledge, beliefs and rumor', () => {
+  it('news spreads by conversation and can be distorted', () => {
+    const sim = createWesthaven(5);
+    sim.runDays(21);
+    const beliefs = sim.s.agents.flatMap((a) => a.beliefs);
+    expect(beliefs.some((b) => b.source === 'heard')).toBe(true);
+    expect(beliefs.some((b) => b.source === 'witnessed' || b.source === 'involved')).toBe(true);
+    expect(beliefs.some((b) => b.hops >= 2)).toBe(true);
+    // every belief points at a real event
+    for (const b of beliefs) expect(sim.s.events[b.eventId]).toBeDefined();
+  });
+  it('a planted rumor is believed by some but recorded as fabricated', () => {
+    const sim = createWesthaven(3);
+    sim.intervene('scandal');
+    const fake = sim.s.events.find((e) => e.type === 'embezzlement');
+    expect(fake?.data.fabricated).toBe(1);
+    expect(sim.s.agents.filter((a) => a.beliefs.some((b) => b.eventId === fake!.id)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('interventions', () => {
+  it('place and demolish buildings', () => {
+    const sim = createWesthaven(8);
+    const n = sim.s.buildings.length;
+    const ev = sim.intervene('place_building', { kind: 'house', x: 12, y: 20 });
+    expect(ev).not.toBeNull();
+    expect(sim.s.buildings.length).toBe(n + 1);
+    const b = sim.s.buildings[n];
+    sim.intervene('demolish', { buildingId: b.id });
+    expect(sim.building(b.id)!.removed).toBe(true);
+  });
+  it('environment, economy and social nudges take effect and are recorded', () => {
+    const sim = createWesthaven(8);
+    sim.intervene('drought');
+    expect(sim.s.world.drySpell).toBeGreaterThanOrEqual(6);
+    sim.intervene('tech', { tech: 'iron_plough' });
+    expect(sim.s.village.technologies).toContain('iron_plough');
+    const [a, b] = sim.s.agents.filter((x) => ageOf(x.birthDay, 0) > 20);
+    sim.intervene('discord', { a: a.id, b: b.id });
+    expect(a.rel[b.id].rivalry).toBeGreaterThanOrEqual(45);
+    expect(sim.s.interventions.length).toBe(3);
+  });
+  it('paint terrain and found a settlement', () => {
+    const sim = createWesthaven(8);
+    sim.intervene('paint', { tile: 'forest', x: 10, y: 10, r: 1 });
+    expect(sim.s.world.tiles[10 * sim.s.world.w + 10].tree).toBeGreaterThan(0);
+    sim.intervene('found_settlement', { x: 50, y: 40, name: 'Testholt' });
+    expect(sim.s.settlements.some((s) => s.name === 'Testholt')).toBe(true);
+  });
+});
+
+describe('pathfinding', () => {
+  it('finds contiguous walkable paths between doors', () => {
+    const sim = createWesthaven(1847);
+    const s = sim.s;
+    const a = s.buildings.find((b) => b.kind === 'hall')!, b = s.buildings.find((b) => b.kind === 'dock')!;
+    const p = sim.pf.find(s.world, a.door.x, a.door.y, b.door.x, b.door.y)!;
+    expect(p).not.toBeNull();
+    let px = a.door.x, py = a.door.y;
+    for (let i = 0; i < p.length; i += 2) {
+      expect(Math.max(Math.abs(p[i] - px), Math.abs(p[i + 1] - py))).toBeLessThanOrEqual(1);
+      px = p[i]; py = p[i + 1];
+      if (i < p.length - 2) expect(walkable(s.world, px, py)).toBe(true);
+    }
+  });
+});
+
+describe('laboratory', () => {
+  it('compares a control with a variation from the same starting point', async () => {
+    const base = createWesthaven(21).snapshot();
+    const r = await compareTimelines(base, VARIATIONS.find((v) => v.key === 'windfall')!, 3);
+    expect(r.control.metrics.day.length).toBe(3);
+    expect(r.variant.final.treasury).toBeGreaterThan(r.control.final.treasury);
+    const same = await compareTimelines(base, { key: 'none', label: 'none', desc: '', apply: () => {} }, 2);
+    // with no change, both timelines evolve identically
+    expect(same.variant.metrics).toEqual(same.control.metrics);
+  }, 30000);
+});
+
+describe('performance', () => {
+  it('simulates a day of 50 villagers quickly', () => {
+    const sim = createWesthaven(1847);
+    const t0 = performance.now();
+    sim.runDays(3);
+    const perDay = (performance.now() - t0) / 3;
+    expect(perDay).toBeLessThan(400);
+    expect(sim.s.minute).toBeGreaterThan(3 * MIN_PER_DAY);
+  });
+});
