@@ -7,26 +7,32 @@ import { BUILDING_FOOTPRINT, clockLabel, dateLabel, seasonOf, MIN_PER_DAY } from
 import { lotFree } from '../sim/placement';
 import { getSave, putWorld } from '../store/db';
 import { awayGameMinutes, awayMode, awayStart, buildDigest, MIN_DIGEST_MINUTES, type AwayMode, type Digest } from '../sim/digest';
-import { Ctx, safeLS, powerPrice, type AppCtx, type Tab, type Tool, type View, WEATHER_ICON, SEASON_ICON } from './common';
+import { Ctx, safeLS, powerPrice, type AppCtx, type Tab, type Tool, type View, type ToastKind } from './common';
 import { AwayDigest, CatchUpCard } from './away';
 import { spiritStats } from '../sim/spirit';
 import { CharacterPanel, BuildingPanel, EventPanel } from './panels';
-import { PeopleTab, ChronicleTab, VillageTab, BuildTab, InfluenceTab, LabTab } from './tabs';
+import { PeopleTab, ChronicleTab, VillageTab, BuildTab, LabTab } from './tabs';
+import { Icon, IconSheet, SEASON_GLYPH, WEATHER_GLYPH, spiralPath } from './icons';
+import { Defs, SpiralMeter, SpiritTab, DayDial } from './spirit';
+import { installMaterials } from './texture';
+import { CAT_COLOR } from '../render/palette';
 
 const SPEEDS = [0, 2, 6, 20, 60, 240];
-const SPEED_LABEL = ['❚❚', '1×', '2×', '3×', '4×', '5×'];
 const TABS: { key: Tab; icon: string; label: string }[] = [
-  { key: 'observe', icon: '👥', label: 'People' },
-  { key: 'chronicle', icon: '📜', label: 'Chronicle' },
-  { key: 'village', icon: '📊', label: 'Village' },
-  { key: 'build', icon: '🔨', label: 'Build' },
-  { key: 'influence', icon: '✨', label: 'Spirit' },
-  { key: 'lab', icon: '🧪', label: 'Lab' },
+  { key: 'observe', icon: 'people', label: 'People' },
+  { key: 'chronicle', icon: 'chronicle', label: 'Chronicle' },
+  { key: 'village', icon: 'village', label: 'Village' },
+  { key: 'build', icon: 'build', label: 'Build' },
+  { key: 'influence', icon: 'spirit', label: 'Spirit' },
+  { key: 'lab', icon: 'lab', label: 'Lab' },
 ];
+const TITLE_SPIRAL = spiralPath(50, 50, 40, 3.1, 0.2);
+installMaterials();
 
 const params = new URLSearchParams(location.search);
 
 export function App() {
+  if (params.get('icons')) return <IconSheet />;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<Sim | null>(null);
   const rRef = useRef<Renderer | null>(null);
@@ -36,7 +42,7 @@ export function App() {
   const [speed, setSpeedState] = useState(speedRef.current);
   const [tab, setTab] = useState<Tab | null>(null);
   const [view, setViewState] = useState<View>(null);
-  const [toasts, setToasts] = useState<{ id: number; text: string; ev?: number; spirit?: boolean }[]>([]);
+  const [toasts, setToasts] = useState<{ id: number; text: string; ev?: number; kind?: ToastKind; cat?: string; who?: string }[]>([]);
   const [forgotSeen, setForgotSeen] = useState(false);
   const [tool, setTool] = useState<Tool>({ kind: 'inspect' });
   const [welcome, setWelcome] = useState(!params.get('nowelcome') && !safeLS.get('su-welcomed'));
@@ -55,16 +61,17 @@ export function App() {
   const digestOpen = useRef(false); digestOpen.current = !!digest; // the world waits behind the digest
 
   const setSpeed = (i: number) => { speedRef.current = i; setSpeedState(i); };
-  const toast = useCallback((text: string, ev?: number, spirit?: boolean) => {
+  const toast = useCallback((text: string, ev?: number, kind?: ToastKind, who?: string) => {
     const id = toastId.current++;
-    setToasts((t) => [...t.slice(-2), { id, text, ev, spirit }]);
+    const cat = ev !== undefined ? simRef.current?.s.events[ev]?.cat : undefined;
+    setToasts((t) => [...t.slice(-2), { id, text, ev, kind, cat, who }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5200);
   }, []);
 
   const attach = useCallback((sim: Sim) => {
     sim.listeners.add((e: SimEvent) => {
       if (busyRef.current) return;
-      if (e.type === 'prayer') { const p = sim.s.spirit?.prayers.find((x) => x.eventId === e.id); if (p) toast(`🙏 ${sim.agent(p.agentId)?.first ?? 'Someone'} is praying: “${p.text}”`, undefined, true); return; }
+      if (e.type === 'prayer') { const p = sim.s.spirit?.prayers.find((x) => x.eventId === e.id); if (p) toast(p.text, undefined, 'prayer', sim.agent(p.agentId)?.first ?? 'Someone'); return; }
       if (e.type === 'miracle') rRef.current?.beam(e.x, e.y);
       if (e.importance >= 3 && e.cat !== 'history') toast(e.text, e.id);
     });
@@ -306,30 +313,37 @@ export function App() {
 
   return (
     <div className="app">
+      <Defs />
       <canvas ref={canvasRef} className="world" data-testid="world" />
       <div className="vignette" />
       {ctx && sim && (
         <Ctx.Provider value={ctx}>
           <div className="hud">
-            <div className="hud-card date" data-testid="clock">
-              <div className="place">{SEASON_ICON[seasonOf(sim.day)]} <span className="vname">{sim.s.village.name}</span> <span className="clock">{clockLabel(sim.s.minute)}</span>{sim.s.timelineName !== 'Prime' ? <span className="timeline"> · {sim.s.timelineName}</span> : null}</div>
-              <div className="when"><b>{dateLabel(sim.s.minute)}</b> <span title={sim.s.world.weather}>{WEATHER_ICON[sim.s.world.weather]} {Math.round(sim.s.world.temperature)}°</span></div>
+            <div className="hud-card almanac" data-testid="clock">
+              <DayDial minute={sim.s.minute} season={seasonOf(sim.day)} />
+              <div className="alm-text">
+                <div className="alm-date">{dateLabel(sim.s.minute).split(', ')[0]}</div>
+                <div className="alm-sub">{dateLabel(sim.s.minute).split(', ')[1]}, {clockLabel(sim.s.minute)}{sim.s.timelineName !== 'Prime' ? <span className="tl"> {sim.s.timelineName}</span> : null}</div>
+              </div>
+              <div className="alm-weather" title={sim.s.world.weather}><Icon name={WEATHER_GLYPH[sim.s.world.weather] ?? 'clear'} />{Math.round(sim.s.world.temperature)}°</div>
               {sim.s.spirit?.rules && <button className={'spirit-row' + (sim.s.spirit.prayers.length ? ' praying' : '')} data-testid="favor" onClick={() => { setViewState(null); setTab('influence'); }} aria-label="Your favor and open prayers">
-                {sim.s.spirit.forgotten ? <span>✨ Forgotten</span> : <><span className="fv">✨ <b>{Math.floor(sim.s.spirit.favor)}</b>/{spiritStats(sim.s).cap}</span><span className="pr">🙏 {sim.s.spirit.prayers.length}{sim.s.spirit.prayers.length ? ' praying' : ''}</span></>}
+                {sim.s.spirit.forgotten ? <span className="lost">Forgotten</span> : <><SpiralMeter value={sim.s.spirit.favor} cap={spiritStats(sim.s).cap} size={22} mini /><span className="fv">{Math.floor(sim.s.spirit.favor)}<small>/{spiritStats(sim.s).cap}</small></span><span className="pr"><Icon name="candle" />{sim.s.spirit.prayers.length ? `${sim.s.spirit.prayers.length} praying` : 'none praying'}</span></>}
               </button>}
             </div>
             <div className="hud-card speeds" role="group" aria-label="Simulation speed">
-              {SPEED_LABEL.map((l, i) => <button key={i} data-testid={`speed-${i}`} className={speed === i ? 'on' : ''} onClick={() => setSpeed(i)} aria-label={i ? `Speed ${i}` : 'Pause'}>{l}</button>)}
+              {[0, 1, 2, 3, 4, 5].map((i) => <button key={i} data-testid={`speed-${i}`} className={(speed === i ? 'on' : '') + (i === 0 ? ' paused' : '')} onClick={() => setSpeed(i)} aria-label={i ? `Speed ${i}` : 'Pause'} aria-pressed={speed === i}>{i ? i : <Icon name="pause" />}</button>)}
             </div>
           </div>
-          {following && <div className="follow-chip">👁 Following {following.first} <button onClick={() => { rRef.current!.follow = false; setTick((t) => t + 1); }}>✕</button></div>}
+          {following && <div className="follow-chip"><Icon name="eye" />Following {following.first} <button onClick={() => { rRef.current!.follow = false; setTick((t) => t + 1); }} aria-label="Stop following"><Icon name="close" /></button></div>}
           {tool.kind !== 'inspect' && <div className="tool-chip">{tool.kind === 'place' ? `Tap the map to raise a ${tool.building}` : tool.kind === 'paint' ? `Drag to paint ${tool.tile} · two fingers to pan` : tool.kind === 'demolish' ? 'Tap a building to demolish it' : tool.kind === 'fire' ? 'Tap a building to strike it' : `Tap open land to found ${tool.kind === 'settle' && tool.name ? tool.name : 'a hamlet'}`} <button onClick={() => setTool({ kind: 'inspect' })}>Done</button></div>}
-          <div className="toasts">{toasts.map((t) => <button key={t.id} className={'toast' + (t.spirit ? ' spirit' : '')} onClick={() => { if (t.spirit) { setViewState(null); setTab('influence'); } else if (t.ev !== undefined) setView({ type: 'event', id: t.ev }); }}>{t.text}</button>)}</div>
+          <div className="toasts">{toasts.map((t) => <button key={t.id} className={'toast' + (t.kind ? ' spirit' : '')} style={t.cat && !t.kind ? ({ '--cat': CAT_COLOR[t.cat] } as React.CSSProperties) : undefined} onClick={() => { if (t.kind === 'prayer') { setViewState(null); setTab('influence'); } else if (t.ev !== undefined) setView({ type: 'event', id: t.ev }); }}>
+            {t.kind === 'prayer' ? <><Icon name="candle" /><span><b>{t.who}</b> prays: <q>{t.text}</q></span></> : t.kind === 'miracle' ? <><Icon name="spirit" /><span>{t.text}</span></> : <span>{t.text}</span>}
+          </button>)}</div>
           <aside className={'sheet' + (sheetOpen ? ' open' : '') + (expanded ? ' expanded' : '')} data-testid="sheet">
             <div className="sheet-bar">
               <button className="grip" onClick={() => setExpanded(!expanded)} aria-label="Resize panel"><i /></button>
-              {view && tab && <button className="back" onClick={() => setView(null)}>‹ Back</button>}
-              <button className="close" onClick={() => { setView(null); setTab(null); }} aria-label="Close">✕</button>
+              {view && tab && <button className="back" onClick={() => setView(null)}><Icon name="back" />Back</button>}
+              <button className="close" onClick={() => { setView(null); setTab(null); }} aria-label="Close"><Icon name="close" /></button>
             </div>
             <div className="sheet-body">
               {view?.type === 'agent' && <CharacterPanel key={'a' + view.id} id={view.id} />}
@@ -339,12 +353,12 @@ export function App() {
               {!view && tab === 'chronicle' && <ChronicleTab key={chron.key} initial={chron.history ? 'history' : 'news'} />}
               {!view && tab === 'village' && <VillageTab />}
               {!view && tab === 'build' && <BuildTab />}
-              {!view && tab === 'influence' && <InfluenceTab />}
+              {!view && tab === 'influence' && <SpiritTab />}
               {!view && tab === 'lab' && <LabTab />}
             </div>
           </aside>
           <nav className="dock" aria-label="Main">
-            {TABS.map((t) => <button key={t.key} data-testid={`tab-${t.key}`} className={tab === t.key && !view ? 'on' : ''} onClick={() => { setViewState(null); if (rRef.current) { rRef.current.sel = { agent: -1, building: -1 }; rRef.current.follow = false; } setTab(tab === t.key && !view ? null : t.key); if (t.key !== 'build' && t.key !== 'influence') setTool({ kind: 'inspect' }); }}><span className="ic">{t.icon}</span><span className="lb">{t.label}</span>{t.key === 'influence' && sim.s.spirit?.rules && sim.s.spirit.prayers.length > 0 && <i className="badge" data-testid="prayer-badge">{sim.s.spirit.prayers.length}</i>}</button>)}
+            {TABS.map((t) => <button key={t.key} data-testid={`tab-${t.key}`} className={tab === t.key && !view ? 'on' : ''} onClick={() => { setViewState(null); if (rRef.current) { rRef.current.sel = { agent: -1, building: -1 }; rRef.current.follow = false; } setTab(tab === t.key && !view ? null : t.key); if (t.key !== 'build' && t.key !== 'influence') setTool({ kind: 'inspect' }); }}><span className="ic"><Icon name={t.icon} /></span><span className="lb">{t.label}</span>{t.key === 'influence' && sim.s.spirit?.rules && sim.s.spirit.prayers.length > 0 && <i className="badge" data-testid="prayer-badge">{sim.s.spirit.prayers.length}</i>}</button>)}
           </nav>
           {dialog && (
             <div className="welcome" role="dialog" aria-modal="true">
@@ -361,9 +375,10 @@ export function App() {
           {sim.s.spirit?.forgotten && sim.s.spirit.rules && !forgotSeen && !digest && !catching && (
             <div className="welcome away" role="dialog" aria-modal="true" data-testid="forgotten">
               <div className="card away-card">
+                <svg className="sigil faded" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="48" fill="url(#stone)" opacity="0.55" /><path d={TITLE_SPIRAL} fill="none" stroke="rgba(12,10,6,0.45)" strokeWidth="5.5" strokeLinecap="round" /></svg>
                 <div className="kicker">The end of a legend</div>
                 <h1>{sim.s.village.name} has forgotten you</h1>
-                <p>Nobody believes any more. Without faith, your power has faded: {sim.s.spirit.answered} prayers answered, {sim.s.spirit.unanswered} left unheard.</p>
+                <p>Nobody believes any more. Without faith, your power has faded: {sim.s.spirit.answered} {sim.s.spirit.answered === 1 ? 'prayer' : 'prayers'} answered, {sim.s.spirit.unanswered} left unheard.</p>
                 <p>The village lives on without its spirit. You can keep watching with every power free to use, or begin again in a new valley.</p>
                 <div className="row-actions away-actions">
                   <button className="btn" onClick={() => { const s2 = createWesthaven(Math.floor(Math.random() * 99999)); replaceSim(s2); setForgotSeen(false); }}>Begin again</button>
@@ -374,17 +389,23 @@ export function App() {
           )}
           {welcome && !digest && !catching && (
             <div className="welcome" data-testid="welcome">
-              <div className="card">
-                <div className="kicker">Sandbox Universe</div>
-                <h1>You are the spirit of the valley</h1>
-                <p>{sim.living().length} villagers live in Westhaven. They work, trade, gossip, fall in love, quarrel and vote, whether or not you are watching. Some believe in you. When they're in trouble, they pray.</p>
-                <ul>
-                  <li><b>🙏 Answer prayers</b> in <b>✨ Spirit</b>. Each costs favor, and helping one villager can cost another.</li>
-                  <li><b>Miracles become rumours.</b> Everyone who hears of one believes a little more, and more faith means more favor.</li>
-                  <li><b>Ignore them</b> and faith fades. If nobody believes, you are forgotten.</li>
-                  <li><b>Tap anyone</b> to follow them. <b>📜 Chronicle</b> tells what really happened.</li>
-                </ul>
-                <button className="btn primary wide" data-testid="enter" onClick={() => { setWelcome(false); safeLS.set('su-welcomed', '1'); }}>Watch over Westhaven</button>
+              <div className="card title-page">
+                <svg className="sigil" viewBox="0 0 100 100" aria-hidden>
+                  <circle cx="50" cy="50" r="48" fill="url(#stone)" stroke="rgba(30,24,15,0.6)" strokeWidth="1.2" />
+                  <circle cx="50" cy="50" r="42" fill="url(#halo)" opacity="0.5" />
+                  <path d={TITLE_SPIRAL} fill="none" stroke="rgba(12,10,6,0.45)" strokeWidth="5.5" strokeLinecap="round" />
+                  <path className="lit" d={TITLE_SPIRAL} fill="none" stroke="url(#gild)" strokeWidth="4.4" strokeLinecap="round" pathLength={100} />
+                </svg>
+                <div className="kicker">You are the spirit of the valley</div>
+                <h1>{sim.s.village.name}</h1>
+                <p className="lede">{sim.living().length} souls by the river. They work, trade, gossip, court, quarrel and vote, whether or not you watch. A few believe in you.</p>
+                <svg className="ornament" viewBox="0 0 140 12" aria-hidden><path d="M0 6h56M84 6h56" stroke="currentColor" strokeWidth="1" /><path d="M70 1l5 5-5 5-5-5z" fill="none" stroke="currentColor" /><circle cx="60" cy="6" r="1.4" fill="currentColor" /><circle cx="80" cy="6" r="1.4" fill="currentColor" /></svg>
+                <dl>
+                  <dt><Icon name="candle" /></dt><dd><b>When they're in trouble, they pray.</b> Grant a prayer and something truly happens; it costs favor, and helping one villager can cost another.</dd>
+                  <dt><Icon name="chronicle" /></dt><dd><b>Miracles become rumours.</b> Everyone who hears of one believes a little more, and their faith gives you more favor.</dd>
+                  <dt><Icon name="spirit" /></dt><dd><b>Let prayers pass and faith fades.</b> If no one believes, you are forgotten.</dd>
+                </dl>
+                <button className="btn primary wide" data-testid="enter" onClick={() => { setWelcome(false); safeLS.set('su-welcomed', '1'); }}>Watch over {sim.s.village.name}</button>
               </div>
             </div>
           )}

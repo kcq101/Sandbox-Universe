@@ -1,0 +1,13 @@
+/* ---------- the valley's materials: type, ink, paper, cloth and brass */
+@font-face { font-family: 'Valley Fell'; src: url('../assets/fonts/valley-fell-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Valley Fell'; src: url('../assets/fonts/valley-fell-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Alegreya Sans'; src: url('../assets/fonts/alegreya-sans-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Alegreya Sans'; src: url('../assets/fonts/alegreya-sans-700-normal.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+
+.ico { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; overflow: visible; vertical-align: -0.14em; }
+.ico .w { fill: currentColor; stroke: none; opacity: 0.16; }
+.ico .f { fill: currentColor; stroke: none; }
+
+.icon-sheet { position: fixed; inset: 0; overflow: auto; background: #ede3c8; color: #2f2418; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; padding: 12px; font: 11px 'Alegreya Sans', sans-serif; }
+.icon-sheet figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border: 1px solid rgba(47,36,24,0.12); }
+.icon-sheet .ico { font-size: 44px; }

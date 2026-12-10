@@ -723,27 +723,33 @@ export class Renderer {
   }
 
   /** A small pulsing star over someone who is praying. */
+  /** A small votive flame floats over anyone praying: the same mark as the prayer slips' candles. */
   private prayerSpark(sx: number, sy: number) {
     const ctx = this.ctx;
-    const k = 0.65 + 0.35 * Math.sin(this.t * 3);
-    const r = 3.2 + k * 1.2, cy = sy - 2;
+    const k = 0.65 + 0.35 * Math.sin(this.t * 3), sway = Math.sin(this.t * 5.3) * 0.6;
+    const cy = sy - 2;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(sx, cy, 0, sx, cy, 9);
-    g.addColorStop(0, `rgba(255,214,110,${0.55 * k})`); g.addColorStop(1, 'rgba(255,214,110,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, cy, 9, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createRadialGradient(sx, cy, 0, sx, cy, 10);
+    g.addColorStop(0, `rgba(255,206,110,${0.6 * k})`); g.addColorStop(1, 'rgba(255,206,110,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, cy, 10, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-    ctx.fillStyle = `rgba(255,${200 + Math.round(30 * k)},90,0.95)`;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? r * 0.38 : r; ctx.lineTo(sx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
-    ctx.closePath(); ctx.fill();
+    const h = 6.5 + k * 1.2;
+    const fl = ctx.createLinearGradient(sx, cy + 3, sx, cy - h);
+    fl.addColorStop(0, '#d9722b'); fl.addColorStop(0.45, '#f2b34a'); fl.addColorStop(1, '#fff3c8');
+    ctx.fillStyle = fl;
+    ctx.beginPath(); ctx.moveTo(sx + sway, cy - h);
+    ctx.bezierCurveTo(sx + 3.2, cy - h * 0.45, sx + 3, cy + 2.6, sx, cy + 3);
+    ctx.bezierCurveTo(sx - 3, cy + 2.6, sx - 3.2, cy - h * 0.45, sx + sway, cy - h);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(80,40,15,0.55)'; ctx.lineWidth = 0.6; ctx.stroke();
   }
 
   private puff(sx: number, sy: number) {
     const ctx = this.ctx;
-    ctx.fillStyle = 'rgba(255,253,245,0.92)';
-    ctx.beginPath(); ctx.arc(sx + 5, sy + 2, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#6b6a73'; ctx.fillRect(sx + 3, sy + 1.5, 1, 1); ctx.fillRect(sx + 5, sy + 1.5, 1, 1); ctx.fillRect(sx + 7, sy + 1.5, 1, 1);
+    ctx.fillStyle = '#f4ecd6'; ctx.strokeStyle = 'rgba(47,36,24,0.5)'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(sx + 5, sy + 2, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5a4a37'; ctx.fillRect(sx + 3, sy + 1.5, 1, 1); ctx.fillRect(sx + 5, sy + 1.5, 1, 1); ctx.fillRect(sx + 7, sy + 1.5, 1, 1);
   }
 
   /** Split a line into at most two rows that fit maxW; the rest is cut with an ellipsis. */
@@ -772,7 +778,7 @@ export class Renderer {
   private drawBubbles(sim: Sim, minute: number) {
     const ctx = this.ctx;
     const zoomed = this.cam.zoom >= 1.15;
-    ctx.font = '600 9px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+    ctx.font = '700 9.5px "Alegreya Sans", ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     type B = { sx: number; sy: number; rows: string[]; tw: number; h: number; by: number; bx: number; name?: string };
     const list: B[] = [];
@@ -822,27 +828,29 @@ export class Renderer {
     }
     for (const b of kept) {
       if (b.sy - 2 - b.h - b.by > 3) {
-        ctx.strokeStyle = 'rgba(255,253,245,0.85)'; ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(244,236,214,0.9)'; ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(b.sx, b.by + b.h); ctx.lineTo(b.sx, b.sy + 1); ctx.stroke();
       }
     }
     for (const b of kept.slice().reverse()) {
       const { bx, by, h } = b;
-      ctx.fillStyle = 'rgba(255,253,245,0.96)';
-      ctx.strokeStyle = 'rgba(60,50,40,0.28)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.roundRect(bx, by, b.tw, h, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,253,245,0.96)';
+      // a scrap of paper in ink: square-ish corners, a hand-cut tail
+      ctx.fillStyle = '#f4ecd6';
+      ctx.strokeStyle = 'rgba(47,36,24,0.6)'; ctx.lineWidth = 0.8;
       const tx = Math.max(bx + 7, Math.min(bx + b.tw - 7, b.sx));
-      ctx.beginPath(); ctx.moveTo(tx - 3, by + h - 0.5); ctx.lineTo(tx, by + h + 4); ctx.lineTo(tx + 3, by + h - 0.5); ctx.fill();
-      ctx.fillStyle = '#2b2a33'; ctx.textAlign = 'center';
+      ctx.beginPath(); ctx.moveTo(bx + 2.5, by); ctx.lineTo(bx + b.tw - 2.5, by); ctx.quadraticCurveTo(bx + b.tw, by, bx + b.tw, by + 2.5); ctx.lineTo(bx + b.tw, by + h - 2.5); ctx.quadraticCurveTo(bx + b.tw, by + h, bx + b.tw - 2.5, by + h);
+      ctx.lineTo(tx + 3, by + h); ctx.lineTo(tx - 0.5, by + h + 4.5); ctx.lineTo(tx - 3, by + h); ctx.lineTo(bx + 2.5, by + h); ctx.quadraticCurveTo(bx, by + h, bx, by + h - 2.5); ctx.lineTo(bx, by + 2.5); ctx.quadraticCurveTo(bx, by, bx + 2.5, by); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2f2418'; ctx.textAlign = 'center';
       b.rows.forEach((row, i) => ctx.fillText(row, bx + b.tw / 2, by + 7.5 + i * 10));
       if (b.name) tags.push({ sx: bx + b.tw / 2, sy: by - 9, name: b.name });
     }
     for (const t of tags) {
       const tw = ctx.measureText(t.name).width + 10;
-      ctx.fillStyle = 'rgba(43,42,51,0.88)';
-      ctx.beginPath(); ctx.roundRect(t.sx - tw / 2, t.sy - 7, tw, 13, 6.5); ctx.fill();
-      ctx.fillStyle = '#f5eedb'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(31,52,39,0.94)';
+      ctx.beginPath(); ctx.roundRect(t.sx - tw / 2, t.sy - 7, tw, 13, 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(227,198,123,0.5)'; ctx.lineWidth = 0.6; ctx.stroke();
+      ctx.fillStyle = '#e9dfc3'; ctx.textAlign = 'center';
       ctx.fillText(t.name, t.sx, t.sy - 0.5);
     }
     ctx.textAlign = 'start';

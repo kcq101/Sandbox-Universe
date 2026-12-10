@@ -22,6 +22,7 @@ Status legend: ✅ implemented and verified · 🟡 partial · ⬜ planned
 | 14 | Playwright covers major journeys | ✅ 36 tests |
 | 15 | No known critical runtime failures | ✅ none observed |
 | — | Persistent world while away (added 10 Dec) | ✅ catch-up on return, digest of recorded events, player-chosen pace |
+| — | Visual identity (added 10 Dec) | ✅ the spirit's book: vellum, ink, bookcloth, brass; embedded type; engraved icons; redesigned Spirit page; see DESIGN.md |
 | — | A game to play (added 10 Dec) | ✅ Spirit of the valley: prayers, faith, favor, miracles as rumours, shrine, forgotten; free play kept |
 
 ## Partially implemented

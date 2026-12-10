@@ -2,7 +2,7 @@
 
 A living, persistent world simulation. Fifty-odd villagers in the river village of Westhaven work, trade, gossip, court, marry, quarrel, vote, build and die — whether or not you are watching. You play the unseen spirit of the valley: villagers in trouble pray to you, answered prayers become miracles that spread as rumours, faith gives you the favor to act, and if nobody believes you are forgotten. Or switch to free play and simply observe, investigate what really happened, reshape the land, nudge events, and run what-if experiments on branching timelines.
 
-Everything runs locally in the browser: no backend, no API keys, no external assets. All art is generated in code.
+Everything runs locally in the browser: no backend, no API keys, no external assets. All art, icons and textures are generated in code; the two typefaces are embedded.
 
 ## Repository
 
@@ -34,4 +34,6 @@ Useful URL parameters (dev and build): `?fresh=1` ignore the autosave · `?seed=
 
 ## Documents
 
-[PROJECT_VISION](PROJECT_VISION.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DECISIONS](DECISIONS.md) · [ROADMAP](ROADMAP.md) · [TESTING](TESTING.md) · [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md)
+[PROJECT_VISION](PROJECT_VISION.md) · [DESIGN](DESIGN.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DECISIONS](DECISIONS.md) · [ROADMAP](ROADMAP.md) · [TESTING](TESTING.md) · [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md)
+
+Fonts: Valley Fell (a renamed subset of IM FELL English by Igino Marini) and Alegreya Sans (Huerta Tipográfica), both under the SIL Open Font License; see `src/assets/fonts/OFL.txt`.

@@ -2,14 +2,13 @@
 import { useMemo, useState } from 'react';
 import type { Agent, Good } from '../sim/types';
 import { GOODS } from '../sim/types';
-import { BUSINESS_DEFS, BUILDING_LABEL, BUILDING_FOOTPRINT, GOOD_ICON, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, TECHNOLOGIES, dateLabel, MIN_PER_DAY, BASE_PRICE } from '../sim/constants';
+import { BUSINESS_DEFS, BUILDING_LABEL, BUILDING_FOOTPRINT, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, TECHNOLOGIES, dateLabel, MIN_PER_DAY, BASE_PRICE } from '../sim/constants';
 import { INTERVENTIONS } from '../sim/interventions';
 import { VARIATIONS, compareTimelines, verifyReplay, type Comparison } from '../sim/experiment';
 import { createWesthaven } from '../sim/genesis';
 import { Sim } from '../sim/sim';
 import { useApp, Portrait, Spark, EventLine, AgentLink, Section, CatDot, moodWord, agentAge, safeLS, powerPrice } from './common';
-import { PRAYER_ICON, faithWord, spiritStats } from '../sim/spirit';
-import type { Prayer } from '../sim/types';
+import { Icon, GOOD_GLYPH } from './icons';
 import { AWAY_MODES, awayMode, type AwayMode } from '../sim/digest';
 import { CAT_COLOR } from '../render/palette';
 import { putWorld, listWorlds, getWorld, deleteWorld, downloadJSON, prepareDownloads, type SaveMeta } from '../store/db';
@@ -28,7 +27,7 @@ export function PeopleTab() {
   list = list.sort((a, b) => sort === 'name' ? (a.last + a.first).localeCompare(b.last + b.first) : sort === 'mood' ? b.mood - a.mood : sort === 'wealth' ? purse(b) - purse(a) : a.birthDay - b.birthDay);
   return (
     <div className="panel">
-      <header><h2>The People of {sim.s.village.name}</h2><div className="sub">{live.length} living souls · tap anyone to follow them</div></header>
+      <header><h2>The People of {sim.s.village.name}</h2><div className="sub">{live.length} living souls. Tap anyone to follow them.</div></header>
       <div className="search-row">
         <input placeholder="Search names or trades…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="name">Name</option><option value="mood">Mood</option><option value="wealth">Wealth</option><option value="age">Age</option></select>
@@ -37,8 +36,8 @@ export function PeopleTab() {
         {list.map((a) => (
           <button key={a.id} className="person" onClick={() => focusAgent(a.id, true)}>
             <Portrait a={a} size={40} />
-            <div className="p-main"><b>{a.first} {a.last}</b><span className="dim">{agentAge(sim, a)} · {a.occupation === 'child' ? 'Child' : OCC_LABEL[a.occupation]}{sim.s.village.elderId === a.id ? ' · Elder' : ''}</span></div>
-            <span className="p-mood" title={moodWord(a.mood)}>{a.mood > 70 ? '😊' : a.mood > 50 ? '🙂' : a.mood > 35 ? '😐' : '😟'}</span>
+            <div className="p-main"><b>{a.first} {a.last}</b><span className="dim">{a.occupation === 'child' ? 'Child' : OCC_LABEL[a.occupation]}, {agentAge(sim, a)}{sim.s.village.elderId === a.id ? ', the elder' : ''}</span></div>
+            <span className={'p-mood' + (a.mood > 62 ? ' good' : a.mood < 35 ? ' bad' : '')}>{moodWord(a.mood).toLowerCase()}</span>
           </button>
         ))}
       </div>
@@ -137,10 +136,10 @@ export function VillageTab() {
         <div className="kpi"><span>Inequality</span><b>{last ? last.gini.toFixed(2) : '—'}</b></div>
       </div>
       <div className="sparks">
-        <Spark data={st.map((x) => x.pop)} label="Population" value={`${live.length}`} color="#5d86a8" />
-        <Spark data={st.map((x) => x.happiness)} label="Contentment" value={last ? `${Math.round(last.happiness)}` : ''} color="#6b8f47" />
-        <Spark data={st.map((x) => x.foodPrice)} label="Bread price" value={last ? `${last.foodPrice.toFixed(1)}c` : ''} color="#c98a2c" />
-        <Spark data={st.map((x) => x.treasury)} label="Treasury" value={`${Math.round(s.village.treasury)}c`} color="#8f6bb0" />
+        <Spark data={st.map((x) => x.pop)} label="Population" value={`${live.length}`} color="#4a6688" />
+        <Spark data={st.map((x) => x.happiness)} label="Contentment" value={last ? `${Math.round(last.happiness)}` : ''} color="#687f42" />
+        <Spark data={st.map((x) => x.foodPrice)} label="Bread price" value={last ? `${last.foodPrice.toFixed(1)}c` : ''} color="#b07a2a" />
+        <Spark data={st.map((x) => x.treasury)} label="Treasury" value={`${Math.round(s.village.treasury)}c`} color="#7a5a8a" />
       </div>
       <Section title="Leadership">
         <p className="note">{elder ? <>Elder <AgentLink id={elder.id} /></> : 'No elder sits in the hall.'} · market tax {(s.village.taxRate * 100).toFixed(0)}% · next election {dateLabel(s.village.nextElection * MIN_PER_DAY)}</p>
@@ -152,7 +151,7 @@ export function VillageTab() {
           {GOODS.filter((g) => !['tools', 'furniture', 'wares', 'bread'].includes(g)).map((g) => {
             const p = m.price[g], p0 = prev?.price[g] ?? p;
             const up = p > p0 * 1.04, down = p < p0 * 0.96;
-            return <div key={g} className="mrow"><span>{GOOD_ICON[g]} {GOOD_LABEL[g]}</span><span>{Math.round(m.stock[g])}</span><span>{p.toFixed(2)}c</span><span className={up ? 'up' : down ? 'down' : 'flat'}>{up ? '▲' : down ? '▼' : '–'}</span></div>;
+            return <div key={g} className="mrow"><span><Icon name={GOOD_GLYPH[g]} />{GOOD_LABEL[g]}</span><span>{Math.round(m.stock[g])}</span><span>{p.toFixed(2)}c</span><span className={up ? 'up' : down ? 'down' : 'flat'}>{up ? '▲' : down ? '▼' : '–'}</span></div>;
           })}
         </div>
       </Section>
@@ -176,7 +175,7 @@ export function VillageTab() {
         {s.orgs.filter((o) => o.kind === 'club' && o.dissolvedDay < 0).map((o) => <div key={o.id} className="org"><b>{o.name}</b> <span className="dim">— {o.members.length} members, founded by {sim.agent(o.founderId)?.first}</span></div>)}
       </Section>}
       <Section title="Knowledge">
-        {s.village.technologies.length ? s.village.technologies.map((t) => <div key={t} className="tech">{TECHNOLOGIES[t].icon} <b>{TECHNOLOGIES[t].label}</b> <span className="dim">— {TECHNOLOGIES[t].desc}</span></div>) : <p className="note dim">No great innovations yet. Skilled, curious villagers may invent something.</p>}
+        {s.village.technologies.length ? s.village.technologies.map((t) => <div key={t} className="tech-row"><span><Icon name={t} /><span><b>{TECHNOLOGIES[t].label}</b><br /><span className="dim small">{TECHNOLOGIES[t].desc}</span></span></span></div>) : <p className="note dim">No great innovations yet. Skilled, curious villagers may invent something.</p>}
       </Section>
       <Section title="Land">
         <p className="note">Lake fish: {Math.round(s.world.fishStock)} · weather {s.world.weather}, {Math.round(s.world.temperature)}° · {s.world.drySpell >= 6 ? 'in drought' : 'soil moist'}</p>
@@ -188,7 +187,7 @@ export function VillageTab() {
 
 // ------------------------------------------------------------------ Build (Architect)
 
-const PLACEABLE: [string, string][] = [['house', '🏠'], ['cottage', '🛖'], ['shop', '🏪'], ['farmhouse', '🌾'], ['tavern', '🍺'], ['bakery', '🍞'], ['smithy', '⚒️'], ['carpentry', '🪚'], ['store', '🧵'], ['lumber', '🪓'], ['quarry', '🪨'], ['mine', '⛏️'], ['well', '⛲'], ['market', '🥕'], ['mill', '🌬️']];
+const PLACEABLE: [string, string][] = ['house', 'cottage', 'shop', 'farmhouse', 'tavern', 'bakery', 'smithy', 'carpentry', 'store', 'lumber', 'quarry', 'mine', 'well', 'market', 'mill'].map((k) => [k, k]);
 const PAINTS: [string, string, string][] = [['grass', 'Grass', '#86b552'], ['meadow', 'Meadow', '#9fc46a'], ['forest', 'Forest', '#3f7a34'], ['water', 'Water', '#4f8fb0'], ['path', 'Path', '#b08b5c'], ['road', 'Road', '#c9b48e'], ['farmland', 'Field', '#8a6442'], ['rock', 'Stone', '#9a958c'], ['ore', 'Iron', '#a0583a'], ['sand', 'Sand', '#e3cf98']];
 
 export function BuildTab() {
@@ -198,117 +197,19 @@ export function BuildTab() {
     <div className="panel build">
       <header><h2>Architect</h2><div className="sub">Shape the land. Villagers decide for themselves what to do with it.{sim.s.spirit?.rules ? ` Each building costs ${powerPrice(sim, 'place_building').label}, demolishing ${powerPrice(sim, 'demolish').label}, a hamlet ${powerPrice(sim, 'found_settlement').label}, and painting ${powerPrice(sim, 'paint').label} a stroke.` : ''}</div></header>
       <div className="tool-row">
-        <button className={'tool' + (tool.kind === 'inspect' ? ' on' : '')} onClick={() => setTool({ kind: 'inspect' })}>🔍<span>Inspect</span></button>
-        <button className={'tool' + (tool.kind === 'demolish' ? ' on' : '')} onClick={() => setTool({ kind: 'demolish' })}>🧨<span>Demolish</span></button>
-        <button className={'tool' + (tool.kind === 'settle' ? ' on' : '')} onClick={() => setTool({ kind: 'settle', name: '' })}>🚩<span>New hamlet</span></button>
+        <button className={'tool' + (tool.kind === 'inspect' ? ' on' : '')} onClick={() => setTool({ kind: 'inspect' })}><Icon name="inspect" /><span>Inspect</span></button>
+        <button className={'tool' + (tool.kind === 'demolish' ? ' on' : '')} onClick={() => setTool({ kind: 'demolish' })}><Icon name="demolish" /><span>Demolish</span></button>
+        <button className={'tool' + (tool.kind === 'settle' ? ' on' : '')} onClick={() => setTool({ kind: 'settle', name: '' })}><Icon name="hamlet" /><span>New hamlet</span></button>
       </div>
       {tool.kind === 'settle' && <div className="exp-form"><input placeholder="Name your hamlet (optional)" value={tool.name} onChange={(e) => setTool({ kind: 'settle', name: e.target.value })} /></div>}
       <Section title="Raise a building">
-        <div className="grid-tools">{PLACEABLE.map(([k, icon]) => <button key={k} className={'tool' + (tool.kind === 'place' && tool.building === k ? ' on' : '')} onClick={() => setTool({ kind: 'place', building: k })}>{icon}<span>{BUILDING_LABEL[k as keyof typeof BUILDING_LABEL]}</span><small>{BUILDING_FOOTPRINT[k as keyof typeof BUILDING_FOOTPRINT].join('×')}</small></button>)}</div>
+        <div className="grid-tools">{PLACEABLE.map(([k, icon]) => <button key={k} className={'tool' + (tool.kind === 'place' && tool.building === k ? ' on' : '')} onClick={() => setTool({ kind: 'place', building: k })}><Icon name={icon} /><span>{BUILDING_LABEL[k as keyof typeof BUILDING_LABEL]}</span><small>{BUILDING_FOOTPRINT[k as keyof typeof BUILDING_FOOTPRINT].join('×')}</small></button>)}</div>
         <p className="note dim">New homes attract newcomers and young couples. An empty shop, smithy or bakery invites an ambitious villager to open one.</p>
       </Section>
       <Section title="Paint the land" right={tool.kind === 'paint' ? <label className="dim small">Brush {brush} <input type="range" min={0} max={3} value={brush} onChange={(e) => setTool({ kind: 'paint', tile: tool.tile, r: +e.target.value })} /></label> : undefined}>
         <div className="grid-tools paint">{PAINTS.map(([k, label, col]) => <button key={k} className={'tool' + (tool.kind === 'paint' && tool.tile === k ? ' on' : '')} onClick={() => setTool({ kind: 'paint', tile: k, r: brush })}><i className="swatch" style={{ background: col }} /><span>{label}</span></button>)}</div>
         <p className="note dim">Drag on the map to paint. Forests regrow, stone and iron deposits feed the quarry and mine, fields can be claimed by farmers.</p>
       </Section>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ Spirit (the player's role)
-
-function PrayerCard({ p }: { p: Prayer }) {
-  const { sim, toast, focusAgent } = useApp();
-  const a = sim.agent(p.agentId);
-  if (!a) return null;
-  const sp = sim.s.spirit!;
-  const short = sp.rules && sp.favor < p.cost;
-  const left = Math.max(0, p.expires - sim.s.minute);
-  const answer = () => {
-    const ev = sim.intervene('answer', { prayer: p.id });
-    toast(ev ? `✨ ${ev.text}` : 'The prayer could not be answered now.', ev?.id);
-  };
-  return (
-    <div className={'prayer' + (p.kind === 'vengeance' ? ' dark' : '')} data-testid="prayer">
-      <button className="prayer-who" onClick={() => focusAgent(a.id, true)} aria-label={`Show ${a.first} on the map`}><Portrait a={a} size={40} /></button>
-      <div className="prayer-body">
-        <div className="prayer-h"><b>{a.first} {a.last}</b> <span className="dim small">{PRAYER_ICON[p.kind]} · {faithWord(a.faith ?? 0).toLowerCase()} · fades in {left >= 60 ? `${Math.round(left / 60)}h` : `${left}m`}</span></div>
-        <div className="prayer-text">“{p.text}”</div>
-        <ul className="prayer-why">{p.why.map((w, i) => <li key={i}>{w}</li>)}</ul>
-        {p.ripple && <div className="prayer-ripple">⚖ {p.ripple}</div>}
-        <div className="prayer-actions">
-          <button className="btn primary small" data-testid="answer" disabled={short || sp.forgotten} onClick={answer}>{sp.rules ? `Answer ✨${p.cost}` : 'Answer'}</button>
-          <button className="btn small" onClick={() => { sim.intervene('ignore', { prayer: p.id }); toast(`${a.first}'s prayer goes unanswered.`); }}>Let it go</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function InfluenceTab() {
-  const { sim, toast, setTool, tool } = useApp();
-  const [tax, setTax] = useState(Math.round(sim.s.village.taxRate * 100));
-  const sp = sim.s.spirit!;
-  const st = spiritStats(sim.s);
-  const use = (kind: string, params: Record<string, number | string> = {}) => {
-    const pp = powerPrice(sim, kind);
-    if (pp.blocked) { toast(pp.blocked); return null; }
-    const ev = sim.intervene(kind, params);
-    toast(ev ? ev.text : 'Nothing happened.');
-    return ev;
-  };
-  const groups: [string, string][] = [['nature', 'Nature'], ['economy', 'Economy'], ['society', 'Society']];
-  const lightning = powerPrice(sim, 'fire');
-  const living = st.believers + st.unsure + st.doubters;
-  return (
-    <div className="panel influence">
-      <header><h2>The Spirit of the Valley</h2><div className="sub">{sp.rules ? 'Villagers pray to you when they are in trouble. Answering costs favor; their faith gives it back.' : 'Free play: every power is yours to use at no cost. Turn the spirit\'s rules back on in 🧪 Lab.'}</div></header>
-      {sp.rules && (
-        <div className="favor-card" data-testid="favor-card">
-          <div className="favor-top"><span className="fv">✨ <b>{Math.floor(sp.favor)}</b><span className="dim"> / {st.cap} favor</span></span><span className="dim small">+{st.income.toFixed(0)} a day</span></div>
-          <div className="favor-bar"><i style={{ width: `${Math.min(100, (sp.favor / st.cap) * 100)}%` }} /></div>
-          <div className="faith-split" aria-label="Faith in the village">
-            <i className="b" style={{ flex: st.believers }} /><i className="u" style={{ flex: st.unsure }} /><i className="d" style={{ flex: st.doubters }} />
-          </div>
-          <div className="faith-legend small"><span><i className="b" /> {st.believers} believe</span><span><i className="u" /> {st.unsure} unsure</span><span><i className="d" /> {st.doubters} doubt</span></div>
-          {sp.forgotten && <p className="note">You have been forgotten. Without believers your power has faded.</p>}
-          {!sp.forgotten && st.believers === 0 && <p className="note warn">Nobody believes in you any more. If doubt spreads much further, you will be forgotten.</p>}
-        </div>
-      )}
-      {sp.rules && (
-        <Section title={`Prayers${sp.prayers.length ? ` (${sp.prayers.length})` : ''}`}>
-          {sp.prayers.length ? sp.prayers.slice().sort((x, y) => x.expires - y.expires).map((p) => <PrayerCard key={p.id} p={p} />)
-            : <p className="note dim">{sp.asleep ? 'You were asleep.' : 'Nobody is praying right now.'} Prayers come from real troubles: drought, hunger, failing shops, lost work, love, grief, elections, and grudges.</p>}
-        </Section>
-      )}
-      {sp.rules && (
-        <Section title="Your legend">
-          <div className="legend-row small">
-            <span><b>{sp.answered}</b> prayers answered</span><span><b>{sp.unanswered}</b> unheard</span>
-            <span>{sp.shrineId >= 0 ? (sim.building(sp.shrineId)?.built ? '⛩ A shrine stands in your honour' : '⛩ A shrine is being raised') : `⛩ A shrine once ${Math.max(0, 15 - st.believers)} more believe and you've answered ${Math.max(0, 5 - sp.answered)} more`}</span>
-          </div>
-          <p className="note dim">{Math.round((st.believers / Math.max(1, living)) * 100)}% of the village believes in you.</p>
-        </Section>
-      )}
-      {groups.map(([g, label]) => (
-        <Section key={g} title={label}>
-          <div className="grid-tools">{INTERVENTIONS.filter((i) => i.group === g).map((i) => { const pp = powerPrice(sim, i.kind); return <button key={i.kind} className={'tool' + (pp.blocked ? ' dim-tool' : '')} onClick={() => use(i.kind)}>{i.icon}<span>{i.label}</span><small>{i.desc}</small>{pp.label && <em className="cost">{pp.label}</em>}</button>; })}</div>
-        </Section>
-      ))}
-      <Section title="Strike with lightning">
-        <button className={'btn' + (tool.kind === 'fire' ? ' on' : '')} onClick={() => { if (lightning.blocked) { toast(lightning.blocked); return; } setTool(tool.kind === 'fire' ? { kind: 'inspect' } : { kind: 'fire' }); }}>⚡ {tool.kind === 'fire' ? 'Tap a building… (cancel)' : 'Choose a building'}{lightning.label && <em className="cost"> {lightning.label}</em>}</button>
-      </Section>
-      <Section title="Introduce a technology">
-        {Object.entries(TECHNOLOGIES).map(([k, t]) => {
-          const has = sim.s.village.technologies.includes(k);
-          const pp = powerPrice(sim, 'tech');
-          return <div key={k} className="tech-row"><span>{t.icon} <b>{t.label}</b><span className="dim small"> — {t.desc}</span></span><button className="btn small" disabled={has} onClick={() => use('tech', { tech: k })}>{has ? 'Known' : `Introduce${pp.label ? ' ' + pp.label : ''}`}</button></div>;
-        })}
-      </Section>
-      <Section title="Decree a tax rate">
-        <div className="tax"><input type="range" min={0} max={40} value={tax} onChange={(e) => setTax(+e.target.value)} /><b>{tax}%</b><button className="btn small" onClick={() => { if (use('set_tax', { rate: tax / 100 })) toast(`Market tax decreed at ${tax}%`); }}>Decree{powerPrice(sim, 'set_tax').label ? ' ' + powerPrice(sim, 'set_tax').label : ''}</button></div>
-      </Section>
-      <p className="note dim">To meddle in a relationship, open a villager → Bonds → choose someone → 🤝 or ⚔ ({powerPrice(sim, 'alliance').label || 'free'}).</p>
     </div>
   );
 }
@@ -368,7 +269,7 @@ export function LabTab() {
     if (!snap) { setReplay('Take a snapshot first.'); return; }
     if (snap.minute > sim.s.minute) { setReplay('The snapshot is ahead of the present timeline.'); return; }
     const r = verifyReplay(snap, sim);
-    setReplay(r.ok ? `✓ Replayed ${Math.round(r.minutes / 60)} hours from the snapshot (with ${sim.s.interventions.filter((i) => i.minute >= snap.minute).length} interventions) and arrived at the identical world (${r.got}).` : `✗ Divergence: expected ${r.expected}, got ${r.got}.`);
+    setReplay(r.ok ? `Replayed ${Math.round(r.minutes / 60)} hours from the snapshot (with ${sim.s.interventions.filter((i) => i.minute >= snap.minute).length} interventions) and arrived at the identical world (${r.got}).` : `Divergence: expected ${r.expected}, got ${r.got}.`);
   };
   const fileIn = (f: File) => f.text().then((t) => { try { replaceSim(new Sim(JSON.parse(t))); toast('World imported'); } catch { toast('That file is not a Sandbox Universe world'); } });
   return (
@@ -376,17 +277,17 @@ export function LabTab() {
       <header><h2>Laboratory</h2><div className="sub">Timeline <b>{sim.s.timelineName}</b>{sim.s.parentTimeline ? ` · branched from ${sim.s.parentTimeline} at ${dateLabel(sim.s.branchMinute)}` : ''} · seed {sim.s.seed}</div></header>
       <Section title="Save & restore">
         <div className="row-actions">
-          <button className="btn" onClick={() => snapshot('save')}>💾 Save world</button>
-          <button className="btn" onClick={() => snapshot('snapshot')}>📸 Snapshot</button>
-          <button className="btn" onClick={async () => { const r = await downloadJSON(`westhaven-${sim.s.timelineName}-${dateLabel(sim.s.minute)}`, sim.snapshot()); toast(r === 'saved' ? 'World exported' : r === 'declined' ? 'Export cancelled' : 'Saving files is not available here — use Copy instead'); }}>⬇ Export</button>
-          <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(sim.snapshot())); toast('World copied — paste it into a .json file to keep it'); } catch { toast('Copying was blocked here; try Export instead'); } }}>📋 Copy</button>
-          <label className="btn">⬆ Import<input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && fileIn(e.target.files[0])} /></label>
+          <button className="btn" onClick={() => snapshot('save')}><Icon name="save" />Save world</button>
+          <button className="btn" onClick={() => snapshot('snapshot')}><Icon name="snapshot" />Snapshot</button>
+          <button className="btn" onClick={async () => { const r = await downloadJSON(`westhaven-${sim.s.timelineName}-${dateLabel(sim.s.minute)}`, sim.snapshot()); toast(r === 'saved' ? 'World exported' : r === 'declined' ? 'Export cancelled' : 'Saving files is not available here — use Copy instead'); }}><Icon name="export" />Export</button>
+          <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(sim.snapshot())); toast('World copied — paste it into a .json file to keep it'); } catch { toast('Copying was blocked here; try Export instead'); } }}><Icon name="copy" />Copy</button>
+          <label className="btn"><Icon name="import" />Import<input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && fileIn(e.target.files[0])} /></label>
         </div>
         <div className="saves">
           {saves.map((sv) => (
             <div key={sv.id} className="save">
-              <div><b>{sv.kind === 'autosave' ? '⟳ Autosave' : sv.kind === 'snapshot' ? '📸' : '💾'} {sv.name}</b><div className="dim small">{sv.pop} people · {new Date(sv.createdAt).toLocaleString()}</div></div>
-              <div className="save-actions"><button className="btn small" onClick={() => load(sv.id)}>Load</button><button className="btn small" onClick={() => branch(sv.id)}>Branch</button><button className="btn small ghost" onClick={() => deleteWorld(sv.id).then(refresh)}>✕</button></div>
+              <div><b><Icon name={sv.kind === 'snapshot' ? 'snapshot' : 'save'} />{sv.kind === 'autosave' ? 'Autosave: ' : ''}{sv.name}</b><div className="dim small">{sv.pop} people · {new Date(sv.createdAt).toLocaleString()}</div></div>
+              <div className="save-actions"><button className="btn small" onClick={() => load(sv.id)}>Load</button><button className="btn small" onClick={() => branch(sv.id)}>Branch</button><button className="btn small ghost" onClick={() => deleteWorld(sv.id).then(refresh)} aria-label="Delete"><Icon name="close" /></button></div>
             </div>
           ))}
           {!saves.length && <p className="note dim">No saved worlds yet. The world also autosaves every in-game day.</p>}
@@ -407,11 +308,11 @@ export function LabTab() {
       </Section>
       <Section title="Determinism">
         <p className="note dim">The world is fully reproducible from a seed, a snapshot and the list of interventions.</p>
-        <button className="btn" onClick={doReplay}>🔁 Verify replay from last snapshot</button>
+        <button className="btn" onClick={doReplay}><Icon name="branch" />Verify replay from the last snapshot</button>
         {replay && <p className="note">{replay}</p>}
       </Section>
       <Section title="A new world">
-        <div className="exp-form"><input value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} placeholder="seed" /><button className="btn" onClick={async () => { if (await app.ask('Start a new Westhaven with this seed? Unsaved progress will be lost.', 'Generate')) { replaceSim(createWesthaven(Number(seed) || 1)); toast(`A new Westhaven (seed ${seed})`); } }}>🌱 Generate</button></div>
+        <div className="exp-form"><input value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} placeholder="seed" /><button className="btn" onClick={async () => { if (await app.ask('Start a new Westhaven with this seed? Unsaved progress will be lost.', 'Generate')) { replaceSim(createWesthaven(Number(seed) || 1)); toast(`A new Westhaven (seed ${seed})`); } }}><Icon name="spring" />Generate</button></div>
       </Section>
     </div>
   );
@@ -450,7 +351,7 @@ function ComparisonView({ r }: { r: Comparison }) {
       </div>
       {(['pop', 'happiness', 'foodPrice', 'treasury'] as const).map((m) => (
         <div key={m} className="cmp-spark">
-          <div className="dim small">{{ pop: 'Population', happiness: 'Contentment', foodPrice: 'Bread price', treasury: 'Treasury' }[m]} — <span style={{ color: '#5d86a8' }}>control</span> vs <span style={{ color: '#c0563c' }}>variant</span></div>
+          <div className="dim small">{{ pop: 'Population', happiness: 'Contentment', foodPrice: 'Bread price', treasury: 'Treasury' }[m]} — <span style={{ color: '#4a6688' }}>control</span> vs <span style={{ color: '#8c3a2b' }}>variant</span></div>
           <DualSpark a={r.control.metrics[key(m)] as number[]} b={r.variant.metrics[key(m)] as number[]} />
         </div>
       ))}
@@ -471,7 +372,7 @@ function DualSpark({ a, b }: { a: number[]; b: number[] }) {
   if (all.length < 2) return null;
   const mn = Math.min(...all), mx = Math.max(...all), span = mx - mn || 1;
   const path = (d: number[]) => d.map((v, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, d.length - 1)) * w).toFixed(1)},${(h - 3 - ((v - mn) / span) * (h - 6)).toFixed(1)}`).join('');
-  return <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none"><path d={path(a)} fill="none" stroke="#5d86a8" strokeWidth={1.8} vectorEffect="non-scaling-stroke" /><path d={path(b)} fill="none" stroke="#c0563c" strokeWidth={1.8} vectorEffect="non-scaling-stroke" /></svg>;
+  return <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none"><path d={path(a)} fill="none" stroke="#4a6688" strokeWidth={1.8} vectorEffect="non-scaling-stroke" /><path d={path(b)} fill="none" stroke="#8c3a2b" strokeWidth={1.8} vectorEffect="non-scaling-stroke" /></svg>;
 }
 
 export { GOODS, BASE_PRICE, useMemo };

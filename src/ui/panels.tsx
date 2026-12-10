@@ -1,10 +1,12 @@
 // Investigator views: character dossier, building inspector, event inquiry.
 import { useState } from 'react';
 import type { Agent, Belief, SimEvent } from '../sim/types';
-import { AMBITION_LABEL, BUILDING_LABEL, BUSINESS_DEFS, GOOD_ICON, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, dateLabel, clockLabel, MIN_PER_DAY, yearOf, BUILD_COST } from '../sim/constants';
+import { AMBITION_LABEL, BUILDING_LABEL, BUSINESS_DEFS, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, dateLabel, clockLabel, MIN_PER_DAY, yearOf, BUILD_COST } from '../sim/constants';
 import { SKILLS } from '../sim/types';
 import { useApp, Portrait, Bar, Bipolar, Spark, EventLine, AgentLink, moodWord, when, Section, CatDot, agentAge, powerPrice } from './common';
 import { faithWord } from '../sim/spirit';
+import { Icon, GOOD_GLYPH } from './icons';
+import { Cost, FaithMark } from './spirit';
 import { CAT_COLOR } from '../render/palette';
 import { LINE_MINUTES } from '../sim/dialogue';
 
@@ -37,7 +39,7 @@ function activity(a: Agent, sim: ReturnType<typeof useApp>['sim']): string {
 }
 
 const TAG_LABEL: Record<string, string> = { spouse: 'Spouse', partner: 'Sweetheart', family: 'Family', close: 'Close friend', friend: 'Friend', rival: 'Rival', enemy: 'Enemy', ex: 'Former flame', '': 'Acquaintance' };
-const TAG_COLOR: Record<string, string> = { spouse: '#b4577a', partner: '#d06d93', family: '#8a6bb0', close: '#4f8f86', friend: '#6b8f47', rival: '#c98a2c', enemy: '#b4473d', ex: '#7a7a86', '': '#9a9488' };
+const TAG_COLOR: Record<string, string> = { spouse: '#a34f5e', partner: '#b86a7d', family: '#7a5a8a', close: '#4d8277', friend: '#687f42', rival: '#b07a2a', enemy: '#8c3a2b', ex: '#77767e', '': '#9a9488' };
 
 export function CharacterPanel({ id }: { id: number }) {
   const app = useApp();
@@ -50,22 +52,22 @@ export function CharacterPanel({ id }: { id: number }) {
   const biz = sim.business(a.businessId);
   const home = hh ? sim.building(hh.homeId) : undefined;
   const occ = a.occupation === 'child' ? (age < 6 ? 'Little one' : 'Child') : OCC_LABEL[a.occupation];
-  const work = biz ? `${biz.ownerId === a.id ? 'owns' : 'at'} ${biz.name}` : '';
+  const work = biz ? `${biz.ownerId === a.id ? ' who owns' : ' at'} ${biz.name}` : '';
   return (
     <div className="panel character">
       <header className="char-head">
         <Portrait a={a} size={72} />
         <div className="char-title">
           <h2>{a.first} {a.last}</h2>
-          <div className="sub">{a.alive ? `${age} · ${occ}${work ? ' ' + work : ''}` : `${age} · ${a.deathCause === 'moved away' ? 'Moved away' : 'Deceased'} ${dateLabel(a.deathDay * MIN_PER_DAY)}`}</div>
+          <div className="sub">{a.alive ? `${occ}${work}, ${age}` : `${a.deathCause === 'moved away' ? 'Moved away' : 'Died'} ${dateLabel(a.deathDay * MIN_PER_DAY)}, aged ${age}`}</div>
           <div className="sub dim">{a.alive ? activity(a, sim) : ''}</div>
-          {a.alive && sim.s.spirit?.rules && <div className="sub faith-line" data-testid="faith">✨ {faithWord(a.faith ?? 0)} <span className="dim">· faith {Math.round(a.faith ?? 0)}</span>{sim.s.spirit.prayers.some((p) => p.agentId === a.id) && <b className="praying-now"> · 🙏 praying</b>}</div>}
+          {a.alive && sim.s.spirit?.rules && <div className="sub faith-line" data-testid="faith"><FaithMark faith={a.faith ?? 0} />{faithWord(a.faith ?? 0)}, faith {Math.round(a.faith ?? 0)}{sim.s.spirit.prayers.some((p) => p.agentId === a.id) && <b className="praying-now"><Icon name="candle" />praying</b>}</div>}
         </div>
       </header>
       {a.alive && (
         <div className="row-actions">
-          <button className="btn" onClick={() => focusAgent(a.id, true)}>👁 Follow</button>
-          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'gift_person'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('gift_person', { a: a.id, amount: 100 }); if (ev) app.toast(`${a.first}'s family received 100 coins`); }}>💰 Gift 100{powerPrice(sim, 'gift_person').label ? ` ${powerPrice(sim, 'gift_person').label}` : ''}</button>
+          <button className="btn" onClick={() => focusAgent(a.id, true)}><Icon name="eye" />Follow</button>
+          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'gift_person'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('gift_person', { a: a.id, amount: 100 }); if (ev) app.toast(`${a.first}'s family received 100 coins`); }}><Icon name="gift" />Gift 100 coins{powerPrice(sim, 'gift_person').cost > 0 && <Cost n={powerPrice(sim, 'gift_person').cost} />}</button>
           {sim.s.village.elderId === a.id && <span className="badge gold">Elder</span>}
         </div>
       )}
@@ -136,7 +138,7 @@ function Bonds({ a }: { a: Agent }) {
   const [open, setOpen] = useState<number>(-1);
   return (
     <div className="bonds">
-      <p className="note dim">Relationships change with every conversation, favour, quarrel and rumour. Tap a person for detail; the ⚔ and 🤝 buttons let you meddle.</p>
+      <p className="note dim">Relationships change with every conversation, favour, quarrel and rumour. Tap a person for detail; from there you can kindle kinship or sow discord.</p>
       {rows.map(({ o, r }) => (
         <div key={o.id} className={'bond' + (o.alive ? '' : ' gone')}>
           <div className="bond-main" onClick={() => setOpen(open === o.id ? -1 : o.id)}>
@@ -152,8 +154,8 @@ function Bonds({ a }: { a: Agent }) {
               <Bar label="Rivalry" v={r.rivalry} color="var(--rose)" right={`${Math.round(r.rivalry)}`} />
               <Bar label="Familiarity" v={r.fam} color="var(--sky)" right={`${Math.round(r.fam)}`} />
               {a.alive && o.alive && <div className="row-actions">
-                <button className="btn" onClick={() => { meddle(sim, 'alliance', a, o, toast); }}>🤝 Kindle kinship</button>
-                <button className="btn" onClick={() => { meddle(sim, 'discord', a, o, toast); }}>⚔ Sow discord</button>
+                <button className="btn" onClick={() => { meddle(sim, 'alliance', a, o, toast); }}><Icon name="ally" />Kindle kinship</button>
+                <button className="btn" onClick={() => { meddle(sim, 'discord', a, o, toast); }}><Icon name="discord" />Sow discord</button>
               </div>}
             </div>
           )}
@@ -203,7 +205,7 @@ function Mind({ a }: { a: Agent }) {
               return (
                 <div key={b.eventId} className={'belief' + (b.distorted ? ' wrong' : '')} onClick={() => setView({ type: 'event', id: b.eventId })}>
                   <div>{b.claim}</div>
-                  <div className="dim small">{b.source === 'involved' ? 'Was there' : b.source === 'witnessed' ? 'Saw it happen' : `Heard from ${from?.first ?? 'someone'}${b.hops > 1 ? ` (${b.hops} retellings)` : ''}`} · {Math.round(b.confidence * 100)}% sure{b.distorted ? ' · ⚠ not what happened' : ''}{ev?.secret && b.source !== 'heard' ? ' · a secret' : ''}</div>
+                  <div className="dim small">{b.source === 'involved' ? 'Was there' : b.source === 'witnessed' ? 'Saw it happen' : `Heard from ${from?.first ?? 'someone'}${b.hops > 1 ? ` (${b.hops} retellings)` : ''}`} · {Math.round(b.confidence * 100)}% sure{b.distorted ? ', not what happened' : ''}{ev?.secret && b.source !== 'heard' ? ' · a secret' : ''}</div>
                 </div>
               );
             })}
@@ -260,12 +262,12 @@ export function BuildingPanel({ id }: { id: number }) {
         </Section>
       )}
       {b.built && !b.removed && <Bar label="Condition" v={b.condition * 100} color={b.condition < 0.5 ? 'var(--rose)' : 'var(--moss)'} right={`${Math.round(b.condition * 100)}%`} />}
-      {b.burning > 0 && <p className="note warn">🔥 On fire! Neighbours are fighting the flames.</p>}
+      {b.burning > 0 && <p className="note warn">On fire! Neighbours are fighting the flames.</p>}
       {hh && hh.members.length > 0 && (
         <Section title={`Home of the ${hh.name} household`}>
           <div className="chips">{hh.members.map((m) => <AgentLink key={m} id={m} />)}</div>
           <p className="note">Purse <b>{Math.round(hh.purse)}c</b> · pantry {Math.round(Object.values(hh.pantry).reduce((t, v) => t + (v ?? 0), 0))} meals · furniture {hh.furniture.toFixed(1)}</p>
-          {hh.wealthHistory.length > 2 && <Spark data={hh.wealthHistory} label="Savings" value={`${Math.round(hh.purse)}c`} color="#c98a2c" />}
+          {hh.wealthHistory.length > 2 && <Spark data={hh.wealthHistory} label="Savings" value={`${Math.round(hh.purse)}c`} color="#b07a2a" />}
         </Section>
       )}
       {b.householdId < 0 && b.businessId < 0 && (b.kind === 'house' || b.kind === 'cottage' || b.kind === 'farmhouse' || b.kind === 'shop') && b.built && <p className="note">Standing empty{b.vacantSince >= 0 ? ` since ${dateLabel(b.vacantSince * MIN_PER_DAY)}` : ''}. Villagers or newcomers may claim it.</p>}
@@ -281,16 +283,16 @@ export function BuildingPanel({ id }: { id: number }) {
             {Object.entries(biz.prices).map(([g, p]) => <><span key={g + 'l'}>{GOOD_LABEL[g as keyof typeof GOOD_LABEL]} price</span><b key={g}>{(p ?? 0).toFixed(1)}c</b></>)}
             <span>Reputation</span><b>{Math.round(biz.reputation)}</b>
           </div>
-          <div className="inv">{Object.entries(biz.inventory).filter(([, v]) => (v ?? 0) >= 0.5).map(([g, v]) => <span key={g} className="inv-item">{GOOD_ICON[g as keyof typeof GOOD_ICON]} {Math.round(v ?? 0)}</span>)}</div>
-          {biz.ledger.length > 2 && <Spark data={biz.ledger.map((l) => l.cash)} label="Cash over time" value={`${Math.round(biz.cash)}c`} color="#5d86a8" />}
-          {biz.ledger.length > 2 && <Spark data={biz.ledger.map((l) => l.income - l.expense)} label="Daily profit" value={`${(biz.ledger[biz.ledger.length - 1].income - biz.ledger[biz.ledger.length - 1].expense).toFixed(0)}c`} color="#6b8f47" />}
+          <div className="inv">{Object.entries(biz.inventory).filter(([, v]) => (v ?? 0) >= 0.5).map(([g, v]) => <span key={g} className="inv-item"><Icon name={GOOD_GLYPH[g]} />{Math.round(v ?? 0)}</span>)}</div>
+          {biz.ledger.length > 2 && <Spark data={biz.ledger.map((l) => l.cash)} label="Cash over time" value={`${Math.round(biz.cash)}c`} color="#4a6688" />}
+          {biz.ledger.length > 2 && <Spark data={biz.ledger.map((l) => l.income - l.expense)} label="Daily profit" value={`${(biz.ledger[biz.ledger.length - 1].income - biz.ledger[biz.ledger.length - 1].expense).toFixed(0)}c`} color="#687f42" />}
         </Section>
       )}
       {inside.length > 0 && <Section title="Inside right now"><div className="chips">{inside.map((x) => <AgentLink key={x.id} id={x.id} />)}</div></Section>}
       {!b.removed && b.built && (
         <div className="row-actions">
-          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'fire'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('fire', { buildingId: b.id }); if (ev) app.toast('Lightning strikes!'); }}>⚡ Lightning{powerPrice(sim, 'fire').label ? ` ${powerPrice(sim, 'fire').label}` : ''}</button>
-          {b.kind !== 'well' && <button className="btn danger" onClick={async () => { if (powerPrice(sim, 'demolish').blocked) { app.toast(powerPrice(sim, 'demolish').blocked); return; } if (await app.ask(`Demolish ${b.name}? Anyone living or working here loses it.`, 'Demolish')) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}>🧨 Demolish</button>}
+          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'fire'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('fire', { buildingId: b.id }); if (ev) app.toast('Lightning strikes!'); }}><Icon name="lightning" />Lightning{powerPrice(sim, 'fire').cost > 0 && <Cost n={powerPrice(sim, 'fire').cost} />}</button>
+          {b.kind !== 'well' && <button className="btn danger" onClick={async () => { if (powerPrice(sim, 'demolish').blocked) { app.toast(powerPrice(sim, 'demolish').blocked); return; } if (await app.ask(`Demolish ${b.name}? Anyone living or working here loses it.`, 'Demolish')) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}><Icon name="demolish" />Demolish</button>}
         </div>
       )}
       {events.length > 0 && <Section title="History here">{events.map((e) => <EventLine key={e.id} e={e} />)}</Section>}
@@ -318,12 +320,12 @@ export function EventPanel({ id }: { id: number }) {
         <div className="sub">{when(e.minute)}</div>
       </header>
       {e.detail && <p className="note">{e.detail}</p>}
-      {player && <p className="note gold">✨ This was set in motion by your hand.</p>}
+      {player && <p className="note gold">This was set in motion by your hand.</p>}
       {e.data.fabricated === 1 && <p className="note warn">This never actually happened — it is a rumor you planted. Villagers who believe it are mistaken.</p>}
       {e.secret && !e.data.fabricated && <p className="note warn">This happened in secret. Only the people involved{e.witnesses.length ? ' and a witness' : ''} truly know.</p>}
       {e.actors.length > 0 && <Section title="Involved"><div className="chips">{e.actors.map((a) => <AgentLink key={a} id={a} />)}</div></Section>}
-      {e.x >= 0 && <button className="btn" onClick={() => focusTile(e.x, e.y)}>📍 Show where</button>}
-      {e.buildingId >= 0 && sim.building(e.buildingId) && <button className="btn" onClick={() => setView({ type: 'building', id: e.buildingId })}>🏠 {sim.building(e.buildingId)!.name}</button>}
+      {e.x >= 0 && <button className="btn" onClick={() => focusTile(e.x, e.y)}><Icon name="eye" />Show where</button>}
+      {e.buildingId >= 0 && sim.building(e.buildingId) && <button className="btn" onClick={() => setView({ type: 'building', id: e.buildingId })}><Icon name="house" />{sim.building(e.buildingId)!.name}</button>}
       {e.causes.length > 0 && <Section title="What led to this">{e.causes.map((c) => sim.s.events[c] && <EventLine key={c} e={sim.s.events[c]} />)}</Section>}
       {e.consequences.length > 0 && <Section title="What it led to">{e.consequences.map((c) => sim.s.events[c] && <EventLine key={c} e={sim.s.events[c]} />)}</Section>}
       <Section title="Competing accounts" right={<span className="dim small">{accounts.length} of {adults} know of it</span>}>

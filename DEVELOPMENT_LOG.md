@@ -101,3 +101,39 @@ The sponsor asked how to make the sandbox a game. Of four directions offered, he
 **Found and fixed while testing.** Faith read 0 for everyone at the start (the spirit state was set up after genesis); neglectful players were forgotten within days and attentive ones won too fast (income, cap, decay, rumour gain and prayer rate retuned); a love prayer named the villager's own relative (relatives, housemates, anyone spoken for and age gaps over 12 years are now excluded, and checked again on answering).
 
 Tests: 32 unit (five spirit tests: grounded prayers and starting faith; answering costs favor and the miracle spreads; ignoring costs faith, powers cost favor, free play is free; a silent spirit is forgotten after day 14; answers replay exactly), 36 end-to-end (favor shown and powers refused when short; answering a prayer from the Spirit tab works a miracle; free play), all passing.
+
+## 10 December 2026 — a visual identity
+
+The sponsor's brief: the interface worked but looked like a generic mobile app or an early AI prototype; it should feel like a released indie game, starting with the Spirit screen. Full system in DESIGN.md.
+
+**What made it generic.** A frosted-glass HUD and dark pill dock, emoji for every icon, one rounded card and one soft shadow everywhere, all-caps labels, system fonts, and favor and faith as thin progress bars.
+
+**Direction.** The interface is the spirit's own book: vellum pages with real grain and a deckled edge, iron-gall ink, a forest bookcloth dock, brass for power. Two typefaces, both open-licensed and embedded (about 120 kB): a 17th-century printer's face for names, titles and prayers, and a humanist sans for labels and every figure.
+
+**The Spirit screen**
+- The title is earned: the village names you from what you have done, from the Silent One to the Rainbringer, the Matchmaker or the Stern One.
+- Favor is the shrine's own spiral, carved in slate and gilded from the centre as far as favor reaches.
+- Faith is a vigil, one candle per villager.
+- Each prayer is a paper slip: the villager's medallion portrait, their trade, age and faith, their words in italic, why they are asking, and a candle that burns down as time runs out. The slip says when it will gutter, with no countdown label.
+- Grant is a bookcloth button carrying its price, and "Let it pass" is a plain underline. Granting lights the slip and lifts it away; passing snuffs the flame.
+
+**Everywhere else**
+- About 80 hand-drawn engraved icons replace every emoji. They are hatched like woodcuts on the larger plates.
+- The HUD is an almanac label with a day dial: the sky at this hour, the sun or moon on its arc, the season's ground. It also shows the mini spiral and the praying count.
+- The dock is bookcloth, and the active tab rises as a paper index tab.
+- Toasts are paper notes coloured by category.
+- The Chronicle is a broadsheet, People is a register and Village is a ledger.
+- Speech bubbles on the map are inked paper scraps, name tags are bookcloth, and a votive flame floats over anyone praying.
+- Portraits were redrawn: ink outline, painted household backdrop, light from the upper left, brows from temperament, a mouth from mood and warmth, and work headgear.
+- Category and chart colours moved to natural dyes.
+
+**Reviewed on a 390 px phone and iterated.**
+- Fell's old-style figures made 70 read "7O" and 10 "IO", so all figures moved to the sans.
+- Wavering candles looked too lit and were dimmed.
+- Curly hair outlined every curl and read as a lace crown; it is now outlined only along the top.
+- The grant animation faded before it glowed; it was retimed to light first.
+- "Out of work, 32" and "Merchant who at…" phrasing was fixed.
+
+Also checked: desktop layout, the title page, the away digest, the forgotten page and the free-play header.
+
+Tests: 32 unit and 36 end-to-end, all passing. Two selectors changed: the clock now shows the season and the year on separate lines, and manual saves are found by row rather than by an emoji.

@@ -19,7 +19,8 @@ test('welcome screen leads into Westhaven', async ({ page }) => {
   await expect(page.getByText('You are the spirit of the valley')).toBeVisible();
   await page.getByTestId('enter').click();
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  await expect(page.getByTestId('clock')).toContainText('Spring 1, Year 1');
+  await expect(page.getByTestId('clock')).toContainText('Spring 1');
+  await expect(page.getByTestId('clock')).toContainText('Year 1');
 });
 
 test('the clock advances, pauses and changes speed', async ({ page }) => {
@@ -200,7 +201,7 @@ test('persistence survives a reload', async ({ page }) => {
   await page.goto('/?nowelcome=1&speed=0');
   await page.waitForFunction(() => !!(window as unknown as W).__su?.sim);
   await clickTab(page, 'lab');
-  await page.locator('.save', { hasText: '💾' }).first().getByRole('button', { name: 'Load' }).click();
+  await page.locator('.save').filter({ hasNotText: 'Autosave' }).first().getByRole('button', { name: 'Load' }).click();
   await expect.poll(() => minute(page)).toBe(saved);
 });
 

@@ -51,6 +51,6 @@ export const UI = {
 };
 
 export const CAT_COLOR: Record<string, string> = {
-  economy: '#c98a2c', social: '#4f8f86', family: '#b4577a', politics: '#5d6fa8', environment: '#5f8f4a', discovery: '#8f6bb0',
-  conflict: '#b4473d', emergency: '#d0542f', migration: '#7a8f9e', construction: '#9a7046', intervention: '#7d5fb0', history: '#8a7a66', spirit: '#c9a227',
+  economy: '#b07a2a', social: '#4d8277', family: '#a34f5e', politics: '#4a6688', environment: '#687f42', discovery: '#7a5a8a',
+  conflict: '#8c3a2b', emergency: '#b0532c', migration: '#6f7f88', construction: '#8a6440', intervention: '#6e5a8e', history: '#8a7a66', spirit: '#b08a2a',
 };

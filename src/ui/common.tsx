@@ -7,6 +7,7 @@ import { ageOf, dateLabel, clockLabel, MIN_PER_DAY } from '../sim/constants';
 import { portrait } from '../render/people';
 import { CAT_COLOR } from '../render/palette';
 
+export type ToastKind = 'prayer' | 'miracle';
 export type View = { type: 'agent' | 'building' | 'event'; id: number } | null;
 export type Tab = 'observe' | 'chronicle' | 'village' | 'build' | 'influence' | 'lab';
 
@@ -18,7 +19,7 @@ export interface AppCtx {
   setView: (v: View) => void;
   tab: Tab | null;
   setTab: (t: Tab | null) => void;
-  toast: (msg: string, eventId?: number) => void;
+  toast: (msg: string, eventId?: number, kind?: ToastKind) => void;
   replaceSim: (s: Sim) => void;
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -35,8 +36,8 @@ export const useApp = () => useContext(Ctx);
 export function powerPrice(sim: Sim, kind: string): { cost: number; label: string; blocked: string } {
   const sp = sim.s.spirit;
   const cost = sp?.rules ? powerCost(kind) : 0;
-  const blocked = !sp?.rules || !cost ? '' : sp.forgotten ? 'You have been forgotten. Your powers are gone.' : sp.favor < cost ? `Not enough favor: needs ✨${cost}, you have ✨${Math.floor(sp.favor)}.` : '';
-  return { cost, label: cost ? `✨${cost}` : '', blocked };
+  const blocked = !sp?.rules || !cost ? '' : sp.forgotten ? 'You have been forgotten. Your powers are gone.' : sp.favor < cost ? `Not enough favor: this needs ${cost}, and you hold ${Math.floor(sp.favor)}.` : '';
+  return { cost, label: cost ? `${cost} favor` : '', blocked };
 }
 
 /** localStorage that never throws (it can be unavailable inside sandboxed viewers). */
@@ -49,7 +50,7 @@ export const agentAge = (sim: Sim, a: Agent) => Math.floor(ageOf(a.birthDay, a.a
 
 export function Portrait({ a, size = 48 }: { a: Agent; size?: number }) {
   const { sim } = useApp();
-  return <img className="portrait" src={portrait(a, agentAge(sim, a), 96)} width={size} height={size} alt="" />;
+  return <img className="portrait" src={portrait(a, agentAge(sim, a), size >= 34 ? 160 : 96)} width={size} height={size} alt="" />;
 }
 
 export function Bar({ v, max = 100, color = 'var(--moss)', label, right }: { v: number; max?: number; color?: string; label?: string; right?: string }) {
@@ -78,7 +79,7 @@ export function Bipolar({ v, label }: { v: number; label: string }) {
   );
 }
 
-export function Spark({ data, color = '#6b8f47', h = 34, w = 140, fill = true, label, value }: { data: number[]; color?: string; h?: number; w?: number; fill?: boolean; label?: string; value?: string }) {
+export function Spark({ data, color = '#687f42', h = 34, w = 140, fill = true, label, value }: { data: number[]; color?: string; h?: number; w?: number; fill?: boolean; label?: string; value?: string }) {
   if (data.length < 2) return <div className="spark-empty">{label} — gathering data…</div>;
   const mn = Math.min(...data), mx = Math.max(...data);
   const span = mx - mn || 1;
@@ -123,13 +124,11 @@ export function moodWord(m: number) {
   return m > 78 ? 'Joyful' : m > 62 ? 'Content' : m > 48 ? 'Steady' : m > 34 ? 'Troubled' : 'Miserable';
 }
 
-export const WEATHER_ICON: Record<string, string> = { clear: '☀️', cloudy: '⛅', rain: '🌧️', storm: '⛈️', snow: '❄️', fog: '🌫️' };
-export const SEASON_ICON = ['🌱', '☀️', '🍂', '❄️'];
 
 export function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <section className="sec">
-      <div className="sec-head"><h4>{title}</h4>{right}</div>
+      <div className="sec-head"><h4>{title}</h4><span className="rule" />{right}</div>
       {children}
     </section>
   );

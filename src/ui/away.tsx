@@ -1,4 +1,5 @@
 // The catch-up progress card and the "While you were away" digest.
+import { Icon } from './icons';
 import { useApp, Portrait, CatDot } from './common';
 import { AWAY_MODES, gameSpan, realSpan, type AwayMode, type Digest } from '../sim/digest';
 import { clockLabel, dateLabel } from '../sim/constants';
@@ -91,11 +92,11 @@ export function AwayDigest({ d, mode, onClose, onChronicle }: { d: Digest; mode:
           </section>
         )}
 
-        <p className="away-foot">{sim.s.village.name} {modeInfo.label.toLowerCase()} while you're away{capped ? `, for up to ${modeInfo.cap} at a time` : ''}. Leave it paused and it waits for you. Change this in 🧪 Lab.</p>
+        <p className="away-foot">{sim.s.village.name} {modeInfo.label.toLowerCase()} while you're away{capped ? `, for up to ${modeInfo.cap} at a time` : ''}. Leave it paused and it waits for you. Change this in the Lab.</p>
         <div className="row-actions away-actions">
           {d.histories.length > 0
-            ? <button className="btn" onClick={() => { onClose(); onChronicle(true); }}>📜 The historian wrote up {sim.s.histories.find((h) => h.id === d.histories[d.histories.length - 1])?.title}</button>
-            : !quiet && <button className="btn" onClick={() => { onClose(); onChronicle(false); }}>📜 All {d.newsCount} stories in the Chronicle</button>}
+            ? <button className="btn" onClick={() => { onClose(); onChronicle(true); }}><Icon name="chronicle" />The historian wrote up {sim.s.histories.find((h) => h.id === d.histories[d.histories.length - 1])?.title}</button>
+            : !quiet && <button className="btn" onClick={() => { onClose(); onChronicle(false); }}><Icon name="chronicle" />All {d.newsCount} stories in the Chronicle</button>}
           <button className="btn primary" data-testid="away-close" onClick={onClose}>Back to {sim.s.village.name}</button>
         </div>
       </div>
