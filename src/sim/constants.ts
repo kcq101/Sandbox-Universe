@@ -76,13 +76,13 @@ export const BUSINESS_DEFS: Record<BusinessKind, BusinessDef> = {
 export const BUILDING_FOOTPRINT: Record<BuildingKind, [number, number]> = {
   house: [2, 2], cottage: [2, 2], farmhouse: [3, 2], hall: [3, 3], market: [1, 1], tavern: [3, 2], bakery: [2, 2],
   smithy: [2, 2], carpentry: [3, 2], store: [2, 2], mill: [2, 2], lumber: [2, 2], quarry: [2, 2], mine: [2, 2],
-  dock: [1, 2], well: [1, 1], shop: [2, 2],
+  dock: [1, 2], well: [1, 1], shop: [2, 2], shrine: [1, 1],
 };
 
 export const BUILDING_LABEL: Record<BuildingKind, string> = {
   house: 'House', cottage: 'Cottage', farmhouse: 'Farmhouse', hall: 'Town hall', market: 'Market stall', tavern: 'Tavern',
   bakery: 'Bakery', smithy: 'Smithy', carpentry: 'Carpentry', store: 'General store', mill: 'Windmill',
-  lumber: 'Lumber camp', quarry: 'Quarry', mine: 'Iron mine', dock: 'Fishing dock', well: 'Well', shop: 'Empty shopfront',
+  lumber: 'Lumber camp', quarry: 'Quarry', mine: 'Iron mine', dock: 'Fishing dock', well: 'Well', shop: 'Empty shopfront', shrine: 'Shrine',
 };
 
 /** Construction cost (worker-minutes, wood, stone, coins) */
@@ -92,6 +92,7 @@ export const BUILD_COST: Partial<Record<BuildingKind, { work: number; wood: numb
   farmhouse: { work: 2600, wood: 26, stone: 10 },
   shop: { work: 2600, wood: 22, stone: 18 },
   well: { work: 700, wood: 2, stone: 14 },
+  shrine: { work: 900, wood: 4, stone: 16 },
   tavern: { work: 3400, wood: 32, stone: 18 },
   bakery: { work: 2600, wood: 18, stone: 20 },
   smithy: { work: 2600, wood: 16, stone: 24 },

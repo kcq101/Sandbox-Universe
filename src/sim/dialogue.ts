@@ -141,6 +141,12 @@ function compose(sim: Sim, info: TalkInfo, seed: number): Line[] {
       if (fav) out.push({ kind: 'election', personal: true, text: fav.id === a.id ? 'I\'m standing for elder, you know. I\'d be glad of your vote.' : `Election's coming. I'm voting for ${fav.first} ${fav.last}.` });
     }
     if (v.festivalDay >= day && v.festivalDay - day <= 2) out.push({ kind: 'festival', personal: true, text: v.festivalDay === day ? 'Festival tonight! Are you going?' : 'Festival\'s nearly here!' });
+    // the spirit: an open prayer, devotion, or scorn (scorn only once there is something to scoff at)
+    const praying = s.spirit?.prayers.find((p) => p.agentId === a.id);
+    const f = a.faith ?? 0;
+    if (praying) out.push({ kind: 'prayer', personal: true, text: { rain: 'I\'ve been praying for rain.', food: 'I\'ve been praying we\'ll have enough to eat.', customers: 'I\'ve been praying for customers.', work: 'I\'ve been praying for work.', love: 'I\'ve been praying about… someone.', comfort: 'I\'ve been praying for some peace.', victory: 'I\'ve been praying the vote goes my way.', vengeance: 'I\'ve been praying someone gets what they deserve.', home: 'I\'ve been praying for a roof over our heads.' }[praying.kind] });
+    else if (f >= 75) out.push({ kind: 'faith', text: pick(['I left bread at the old stone for the spirit.', 'The spirit watches over this valley. I\'m sure of it.']) });
+    else if (f < 15 && s.events.length && s.spirit && s.spirit.answered > 0) out.push({ kind: 'doubt', text: pick(['Spirits! It\'s all chance, if you ask me.', 'People see miracles in every rain shower.']) });
     // something that happened to them lately, if the listener already knows of it (talk never leaks news)
     for (const mem of a.memories) {
       if (day - mem.day > 4 || mem.weight < 0.4 || mem.about.includes(other.id)) continue;
@@ -192,6 +198,9 @@ function compose(sim: Sim, info: TalkInfo, seed: number): Line[] {
         return `Really? I'm for ${fav.first} ${fav.last}.`;
       }
       case 'festival': return pick(['Wouldn\'t miss it.', 'If my feet hold out.']);
+      case 'prayer': return (a.faith ?? 0) >= 50 ? pick(['Then the spirit will hear you.', 'I\'ll say one for you too.']) : (a.faith ?? 0) < 20 ? pick(['Praying won\'t fix it.', 'Better to roll up your sleeves.']) : 'I hope it\'s listening.';
+      case 'faith': return (a.faith ?? 0) >= 50 ? pick(['So do I.', 'It\'s been good to us.']) : (a.faith ?? 0) < 20 ? 'If you say so.' : 'Maybe it does.';
+      case 'doubt': return (a.faith ?? 0) >= 50 ? pick(['Tell that to the ones it\'s helped.', 'You\'ll see.']) : (a.faith ?? 0) < 20 ? 'Exactly what I say.' : 'I\'m not so sure.';
       case 'news': return pick(['Good for you.', 'So I hear!', 'I heard. Well done.']);
       default: return pick(['Is that so.', 'Mm, I know what you mean.']);
     }

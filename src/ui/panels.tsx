@@ -3,7 +3,8 @@ import { useState } from 'react';
 import type { Agent, Belief, SimEvent } from '../sim/types';
 import { AMBITION_LABEL, BUILDING_LABEL, BUSINESS_DEFS, GOOD_ICON, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, dateLabel, clockLabel, MIN_PER_DAY, yearOf, BUILD_COST } from '../sim/constants';
 import { SKILLS } from '../sim/types';
-import { useApp, Portrait, Bar, Bipolar, Spark, EventLine, AgentLink, moodWord, when, Section, CatDot, agentAge } from './common';
+import { useApp, Portrait, Bar, Bipolar, Spark, EventLine, AgentLink, moodWord, when, Section, CatDot, agentAge, powerPrice } from './common';
+import { faithWord } from '../sim/spirit';
 import { CAT_COLOR } from '../render/palette';
 import { LINE_MINUTES } from '../sim/dialogue';
 
@@ -58,12 +59,13 @@ export function CharacterPanel({ id }: { id: number }) {
           <h2>{a.first} {a.last}</h2>
           <div className="sub">{a.alive ? `${age} · ${occ}${work ? ' ' + work : ''}` : `${age} · ${a.deathCause === 'moved away' ? 'Moved away' : 'Deceased'} ${dateLabel(a.deathDay * MIN_PER_DAY)}`}</div>
           <div className="sub dim">{a.alive ? activity(a, sim) : ''}</div>
+          {a.alive && sim.s.spirit?.rules && <div className="sub faith-line" data-testid="faith">✨ {faithWord(a.faith ?? 0)} <span className="dim">· faith {Math.round(a.faith ?? 0)}</span>{sim.s.spirit.prayers.some((p) => p.agentId === a.id) && <b className="praying-now"> · 🙏 praying</b>}</div>}
         </div>
       </header>
       {a.alive && (
         <div className="row-actions">
           <button className="btn" onClick={() => focusAgent(a.id, true)}>👁 Follow</button>
-          <button className="btn" onClick={() => { const ev = sim.intervene('gift_person', { a: a.id, amount: 100 }); if (ev) app.toast(`${a.first}'s family received 100 coins`); }}>💰 Gift 100</button>
+          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'gift_person'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('gift_person', { a: a.id, amount: 100 }); if (ev) app.toast(`${a.first}'s family received 100 coins`); }}>💰 Gift 100{powerPrice(sim, 'gift_person').label ? ` ${powerPrice(sim, 'gift_person').label}` : ''}</button>
           {sim.s.village.elderId === a.id && <span className="badge gold">Elder</span>}
         </div>
       )}
@@ -162,6 +164,8 @@ function Bonds({ a }: { a: Agent }) {
 }
 
 function meddle(sim: ReturnType<typeof useApp>['sim'], kind: 'alliance' | 'discord', a: Agent, o: Agent, toast: (s: string) => void) {
+  const pp = powerPrice(sim, kind);
+  if (pp.blocked) { toast(pp.blocked); return; }
   const ev = sim.intervene(kind, { a: a.id, b: o.id });
   if (ev) toast(kind === 'alliance' ? `${a.first} and ${o.first} feel a sudden kinship` : `Bad blood rises between ${a.first} and ${o.first}`);
 }
@@ -285,8 +289,8 @@ export function BuildingPanel({ id }: { id: number }) {
       {inside.length > 0 && <Section title="Inside right now"><div className="chips">{inside.map((x) => <AgentLink key={x.id} id={x.id} />)}</div></Section>}
       {!b.removed && b.built && (
         <div className="row-actions">
-          <button className="btn" onClick={() => { const ev = sim.intervene('fire', { buildingId: b.id }); if (ev) app.toast('Lightning strikes!'); }}>⚡ Lightning</button>
-          {b.kind !== 'well' && <button className="btn danger" onClick={async () => { if (await app.ask(`Demolish ${b.name}? Anyone living or working here loses it.`, 'Demolish')) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}>🧨 Demolish</button>}
+          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'fire'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('fire', { buildingId: b.id }); if (ev) app.toast('Lightning strikes!'); }}>⚡ Lightning{powerPrice(sim, 'fire').label ? ` ${powerPrice(sim, 'fire').label}` : ''}</button>
+          {b.kind !== 'well' && <button className="btn danger" onClick={async () => { if (powerPrice(sim, 'demolish').blocked) { app.toast(powerPrice(sim, 'demolish').blocked); return; } if (await app.ask(`Demolish ${b.name}? Anyone living or working here loses it.`, 'Demolish')) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}>🧨 Demolish</button>}
         </div>
       )}
       {events.length > 0 && <Section title="History here">{events.map((e) => <EventLine key={e.id} e={e} />)}</Section>}

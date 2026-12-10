@@ -19,9 +19,10 @@ Status legend: ✅ implemented and verified · 🟡 partial · ⬜ planned
 | 11 | Interventions | ✅ 14 world events, techs, tax, buildings, terrain, hamlets, relationships, lightning, gifts |
 | 12 | Save and restore | ✅ IndexedDB + memory fallback, export/import |
 | 13 | Works on a mobile browser | ✅ tested at Pixel 7 size with touch |
-| 14 | Playwright covers major journeys | ✅ 32 tests |
+| 14 | Playwright covers major journeys | ✅ 36 tests |
 | 15 | No known critical runtime failures | ✅ none observed |
 | — | Persistent world while away (added 10 Dec) | ✅ catch-up on return, digest of recorded events, player-chosen pace |
+| — | A game to play (added 10 Dec) | ✅ Spirit of the valley: prayers, faith, favor, miracles as rumours, shrine, forgotten; free play kept |
 
 ## Partially implemented
 
@@ -37,6 +38,7 @@ Refine Westhaven before expanding outward. Findings behind this order (two simul
 
 1. ✅ Real conversations: 2–6 line exchanges grounded in what both speakers know and feel (10 Dec).
 2. ✅ Balance pass (10 Dec): tavern meals priced from cost, ale brewed from grain, steeper hearth tax on large savings, wage rises judged on weekly profit, weekly alms, grain imports when the store runs low, fresh feelings and shared village spirits in mood. Gini at two years 0.49–0.64 (was 0.83–0.88); richest family's share ~26% (was 71–84%); bread at the end of winter ~1.5× spring (was up to 2.7×).
+2b. ✅ Spirit of the valley (10 Dec): the game layer. Next for it: omens the player can send unasked, prayers that chain into storylines, a second spirit or a sceptic preacher who competes for belief, and difficulty settings.
 3. ⬜ Storylines: feuds, courtships, business rivalries and secrets that build over weeks; the Chronicle follows them as serials; two seeded in week one.
 4. ⬜ Attachment: favourite villagers, family tree and relationship map, favourites first in the away digest.
 5. ⬜ Visible feelings on the map: mourning, celebrations, empty stalls in a shortage.

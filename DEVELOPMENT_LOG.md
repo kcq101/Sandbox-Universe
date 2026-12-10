@@ -81,3 +81,23 @@ Two simulated years on three villages showed one family ending up with 71–84% 
 **Results** (averages over three villages, two years): Gini at two years 0.59 (was 0.86); richest family's share 26% (was 77%); end-of-winter bread 4.3c (was 5.8c, base 3.5c); grain no longer runs out. Over four years the economy holds steady (Gini 0.53–0.62, treasury 800–1,700c, population 54–65). Newlyweds' mood rises to the high 80s and settles over a week; the bereaved drop to the 40s and recover over days. Births across 12 further villages were unchanged by the mood change (49 vs 48).
 
 Tests: 27 unit (two-year balance guards and a spirits test added), 32 end-to-end, all passing.
+
+## 10 December 2026 — the spirit of the valley
+
+The sponsor asked how to make the sandbox a game. Of four directions offered, he chose the first: the player is the unseen spirit of the valley. Villagers pray to it, faith is the resource, miracles travel as rumours, and a spirit nobody believes in is forgotten. The sandbox is still there, one switch away (**Lab → Game rules → Free play**, or `?free=1`).
+
+- **Faith.** Every villager has faith from 0 to 100, set at birth from their openness, worry and age (children take after their parents). Believers are 50 and up, doubters under 20. A new village starts with roughly 4–11 believers out of 50.
+- **Prayers come from real trouble.** Nine kinds, each read from the simulation: a hungry household (food), a shop with no customers, no job, a crush or a wish to marry (love), grief, an election or a contest (victory), a fresh wrong by a rival (vengeance, rare and costly to someone else), no home, a farmer's fields after three dry days (rain). Each shows why the villager is asking, what answering would cost, and who else it would touch. At most five are open at once; each waits a day and a half.
+- **Answering works a miracle.** The world changes for real (food appears, a shop is blessed with customers for three days, a job opens, the beloved warms, a candidate gains votes, a rival's purse empties, a home is found or built), and a miracle is recorded with the prayer as its cause. It spreads by the existing gossip and belief model: everyone who hears of it believes a little more, the open-minded most.
+- **Ignoring costs faith.** An ignored or expired prayer costs the one who prayed 9 faith and their household 3 each, and they remember it. Faith also fades slowly on its own.
+- **Favor is the power.** It accrues hourly from total faith (more with a shrine), up to a cap that also grows with faith. Every power from the old Influence tab now has a price in favor; when favor is short the spirit is refused, with a message. The tab is now called **Spirit**: favor, the faith split, open prayers, the spirit's legend, then the powers with their prices.
+- **The shrine.** Once 15 believers have seen 5 prayers answered, they raise a shrine (a real build with wood, stone and labour): favor grows faster and the cap rises.
+- **Forgotten.** If nobody believes and fewer than a quarter are unsure for three days (never in the first two weeks), the spirit is forgotten: a closing screen offers a new village or free play.
+- **On the map and in talk.** A pulsing star over anyone praying, a golden beam when a miracle lands, a prayer count on the dock and the HUD, a faith line in every villager's panel. Villagers now talk about their prayers, their faith and their doubts, and replies depend on the listener's own faith.
+- **Exact replay.** Answering, ignoring, the rules switch and away-time sleep are recorded like other interventions, so a branch replays the same.
+
+**Tuning** used three scripted players over 56 days on two villages. Never answering: believers fall from about 10 to 0 and the spirit is forgotten in weeks two to three. Answering about one prayer a day: believers rise to 34–38 and the shrine goes up. Answering everything affordable: 47–55 believers.
+
+**Found and fixed while testing.** Faith read 0 for everyone at the start (the spirit state was set up after genesis); neglectful players were forgotten within days and attentive ones won too fast (income, cap, decay, rumour gain and prayer rate retuned); a love prayer named the villager's own relative (relatives, housemates, anyone spoken for and age gaps over 12 years are now excluded, and checked again on answering).
+
+Tests: 32 unit (five spirit tests: grounded prayers and starting faith; answering costs favor and the miracle spreads; ignoring costs faith, powers cost favor, free play is free; a silent spirit is forgotten after day 14; answers replay exactly), 36 end-to-end (favor shown and powers refused when short; answering a prayer from the Spirit tab works a miracle; free play), all passing.

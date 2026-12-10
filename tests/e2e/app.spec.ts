@@ -16,7 +16,7 @@ async function open(page: Page, q = '') {
 test('welcome screen leads into Westhaven', async ({ page }) => {
   await page.goto('/?fresh=1');
   await expect(page.getByTestId('welcome')).toBeVisible();
-  await expect(page.getByText('Welcome to Westhaven')).toBeVisible();
+  await expect(page.getByText('You are the spirit of the valley')).toBeVisible();
   await page.getByTestId('enter').click();
   await expect(page.getByTestId('welcome')).toHaveCount(0);
   await expect(page.getByTestId('clock')).toContainText('Spring 1, Year 1');
@@ -119,8 +119,48 @@ test('architect places a building on the map', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__su.sim.s.buildings.length)).toBe(target!.n + 1);
 });
 
-test('influence: summon rain and introduce a technology', async ({ page }) => {
+test('spirit: powers cost favor and are refused when it runs short', async ({ page }) => {
   await open(page, '&speed=0');
+  const favor = () => page.evaluate(() => (window as unknown as W).__su.sim.s.spirit.favor as number);
+  await expect(page.getByTestId('favor')).toBeVisible();
+  const before = await favor();
+  await clickTab(page, 'influence');
+  await expect(page.getByTestId('favor-card')).toBeVisible();
+  await page.click('.tool:has-text("Summon rain")');
+  expect(await page.evaluate(() => (window as unknown as W).__su.sim.s.world.weather)).toBe('rain');
+  expect(await favor()).toBe(before - 12);
+  // a technology costs more favor than is left on day one: the spirit is refused
+  await page.locator('.tech-row', { hasText: 'Iron Plough' }).getByRole('button').click();
+  expect(await page.evaluate(() => (window as unknown as W).__su.sim.s.village.technologies)).not.toContain('iron_plough');
+  expect(await favor()).toBe(before - 12);
+  await expect(page.locator('.toast').first()).toBeVisible();
+});
+
+test('spirit: answering a prayer works a miracle', async ({ page }) => {
+  const errors = await open(page, '&speed=0');
+  // let the village live until somebody prays
+  const n = await page.evaluate(() => {
+    const sim = (window as unknown as W).__su.sim;
+    for (let i = 0; i < 14 * 24 && !sim.s.spirit.prayers.length; i++) sim.step(60);
+    sim.s.spirit.favor = 200;
+    return sim.s.spirit.prayers.length;
+  });
+  expect(n).toBeGreaterThan(0);
+  await expect(page.getByTestId('prayer-badge')).toBeVisible();
+  await clickTab(page, 'influence');
+  await expect(page.getByTestId('prayer').first()).toBeVisible();
+  await page.getByTestId('answer').first().click();
+  const sp = await page.evaluate(() => {
+    const s = (window as unknown as W).__su.sim.s;
+    return { answered: s.spirit.answered, miracles: s.events.filter((e: any) => e.type === 'miracle').length };
+  });
+  expect(sp.answered).toBe(1);
+  expect(sp.miracles).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('free play: every power is free', async ({ page }) => {
+  await open(page, '&speed=0&free=1');
   await clickTab(page, 'influence');
   await page.click('.tool:has-text("Summon rain")');
   expect(await page.evaluate(() => (window as unknown as W).__su.sim.s.world.weather)).toBe('rain');

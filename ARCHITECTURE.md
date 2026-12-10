@@ -18,6 +18,7 @@ src/
     narrative.ts    Tier 3: rumour distortion, World Historian, LLM seam
     dialogue.ts     conversations: 2–6 line exchanges worded from what both speakers know; pure (hash-picked, never the sim's dice)
     interventions.ts player powers; each is recorded and becomes an event
+    spirit.ts       the game layer: faith, prayers read from sim state, favor, miracles, shrine, being forgotten; power prices
     experiment.ts   branch + compare timelines, replay verification
     digest.ts       while-you-were-away: away time by pace, digest from recorded events and stats
     sim.ts          Sim class: clock, event log, beliefs, memories, snapshot/hash/replay
@@ -61,6 +62,10 @@ Each event is the truth. Agents hold `beliefs` about events with a source (invol
 ## Determinism
 
 All randomness comes from the serialised PRNG; no `Math.random` or clock inside `sim/`. Interventions are recorded with their minute, so `Sim.replay(snapshot, interventions, minute)` reproduces the present exactly (verified in tests and from the Lab).
+
+## The spirit (game layer)
+
+`sim/spirit.ts` sits on top of the simulation and changes it only through the same channels as everything else. Faith lives on each `Agent`, the rest in `SimState.spirit` (favor, open prayers, legend, shrine), so it saves, branches and hashes with the world. Every hour it accrues favor, expires old prayers and lets troubled villagers pray (needs are read from hunger, business cash, jobs, memories, rivalries, elections, homes and weather). Each prayer is a secret event; answering is `intervene('answer')`, which works a miracle event caused by the prayer and spreads through the ordinary knowledge model; `giveBelief` calls `heardOf` so hearing of a miracle raises faith. `intervene` prices every other power with `powerCost` and refuses it when favor is short, unless the rules are off (free play). Daily it fades faith, checks for a shrine and for the spirit being forgotten.
 
 ## Scaling path
 

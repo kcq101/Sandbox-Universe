@@ -6,6 +6,7 @@ import { MIN_PER_DAY, TICK, dayOf, hourOf } from './constants';
 import { agentMinute, agentTick, conversations } from './agents';
 import { endOfDayEconomy, hourlyEconomy } from './economy';
 import { dailySociety, hourlySociety, liftSpirits } from './society';
+import { answerPrayer, dailySpirit, dismissPrayer, ensureSpirit, heardOf, hourlySpirit, powerCost } from './spirit';
 import { dailyEnvironment, hourlyEnvironment } from './environment';
 import { applyIntervention } from './interventions';
 import { distortClaim } from './narrative';
@@ -29,6 +30,7 @@ export class Sim {
   constructor(state: SimState) {
     this.s = state;
     this.rng = new RNG(state.rng);
+    ensureSpirit(state);
     this.rebuildCaches();
   }
 
@@ -73,11 +75,13 @@ export class Sim {
       hourlyEconomy(this);
       hourlySociety(this);
       hourlyEnvironment(this);
+      hourlySpirit(this);
     }
     if (m % MIN_PER_DAY === 0) {
       endOfDayEconomy(this);
       dailySociety(this);
       dailyEnvironment(this);
+      dailySpirit(this);
     }
   }
 
@@ -130,6 +134,7 @@ export class Sim {
       return;
     }
     a.beliefs.push({ eventId: ev.id, claim, distorted, confidence: clamp(conf, 0.05, 1), source, fromId, day: dayOf(this.s.minute), hops });
+    heardOf(this, a, ev, conf);
     if (a.beliefs.length > 40) {
       a.beliefs.sort((x, y) => this.beliefSalience(y) - this.beliefSalience(x));
       a.beliefs.length = 36;
@@ -169,7 +174,19 @@ export class Sim {
 
   // ---------- interventions ----------
   intervene(kind: string, params: Record<string, number | string> = {}): SimEvent | null {
-    const ev = applyIntervention(this, kind, params);
+    const sp = ensureSpirit(this.s);
+    let ev: SimEvent | null = null;
+    if (kind === 'answer') ev = answerPrayer(this, Number(params.prayer));
+    else if (kind === 'ignore') dismissPrayer(this, Number(params.prayer));
+    else if (kind === 'sleep') sp.asleep = !!Number(params.on);
+    else if (kind === 'rules') sp.rules = !!Number(params.on);
+    else {
+      // the spirit's powers cost favor, and a forgotten spirit has none
+      const cost = sp.rules ? powerCost(kind) : 0;
+      if (cost > 0 && (sp.forgotten || sp.favor < cost)) return null;
+      ev = applyIntervention(this, kind, params);
+      if (cost > 0 && (ev || kind === 'paint')) sp.favor -= cost;
+    }
     this.s.interventions.push({ minute: this.s.minute, kind, params, eventId: ev ? ev.id : -1 });
     this.s.rng = this.rng.state();
     this.version++;

@@ -1,4 +1,5 @@
 // Creates the initial world: Westhaven — terrain, river and lake, roads, buildings, families and their histories.
+import { ensureSpirit } from './spirit';
 import type { Agent, Building, BusinessKind, Household, SimState, Tile, TileType } from './types';
 import { GOODS } from './types';
 import { RNG, clamp } from './rng';
@@ -486,5 +487,6 @@ export function createWesthaven(seed = 1847): Sim {
   s.village.stats.push({ day: -1, pop: all.length, happiness: 62, wealth: 0, foodPrice: BASE_PRICE.bread * 1.15, employed: 0, businesses: s.businesses.length, treasury: s.village.treasury, gini: 0 });
   sim.rebuildCaches();
   sim.s.rng = sim.rng.state();
+  ensureSpirit(sim.s);
   return sim;
 }

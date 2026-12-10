@@ -61,6 +61,7 @@ export function drawBuildingShadow(ctx: Ctx, b: Building, k: number, alpha: numb
   let hgt = b.kind === 'hall' ? 95 : b.kind === 'tavern' || b.style.floors === 2 ? 72 : 50;
   switch (b.kind) {
     case 'well': x0 += 0.12; x1 -= 0.12; y0 += 0.12; y1 -= 0.12; hgt = 40; break;
+    case 'shrine': x0 += 0.2; x1 -= 0.2; y0 += 0.2; y1 -= 0.2; hgt = 44; break;
     case 'market': hgt = 28; break;
     case 'dock': return;
     case 'mill': x0 += 0.45; x1 -= 0.45; y0 += 0.45; y1 -= 0.45; hgt = 130; break;
@@ -134,6 +135,7 @@ function drawBuilding(ctx: Ctx, b: Building, season: number, art: BuildingArt, b
   if (!b.built) return drawConstruction(ctx, b, bx);
   switch (b.kind) {
     case 'well': return drawWell(ctx, b, season);
+    case 'shrine': return drawShrine(ctx, b, season);
     case 'market': return drawStall(ctx, b, season);
     case 'dock': return drawDock(ctx, b);
     case 'mill': return drawMill(ctx, b, season, art, bx);
@@ -479,6 +481,35 @@ function drawWell(ctx: Ctx, b: Building, season: number) {
   const [bx2, by2] = P(x, y, 20);
   ctx.fillStyle = '#7a5a3a'; ctx.fillRect(bx2 - 2.5, by2, 5, 5);
   ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(bx2, by2); ctx.lineTo(bx2, by2 - 10); ctx.stroke();
+}
+
+/** A standing stone on a stepped plinth, carved with a gilded spiral, with candles and offerings. */
+function drawShrine(ctx: Ctx, b: Building, season: number) {
+  const x = b.x, y = b.y;
+  box(ctx, x - 0.44, y - 0.44, x + 0.44, y + 0.44, 0, 4, shade(STONE_WALL, 0.9));
+  box(ctx, x - 0.3, y - 0.3, x + 0.3, y + 0.3, 4, 9, STONE_WALL);
+  // the stone: tapering as it rises, the lit side to the right
+  const bs = 0.15, tp = 0.09, z0 = 9, z1 = 46;
+  const stone = hex('#a9a49a');
+  poly(ctx, [[x - bs, y + bs, z0], [x + bs, y + bs, z0], [x + tp, y + tp, z1], [x - tp, y + tp, z1]], rgb(shade(stone, 0.78)), 'rgba(40,35,30,0.45)', 0.8);
+  poly(ctx, [[x + bs, y + bs, z0], [x + bs, y - bs, z0], [x + tp, y - tp, z1], [x + tp, y + tp, z1]], rgb(stone), 'rgba(40,35,30,0.45)', 0.8);
+  poly(ctx, [[x - tp, y - tp, z1], [x + tp, y - tp, z1], [x + tp, y + tp, z1], [x - tp, y + tp, z1]], season === 3 ? '#eef3f5' : rgb(shade(stone, 1.15)));
+  // gilded spiral on the front face
+  const [sx, sy] = P(x, y + bs * 0.9, 26);
+  ctx.strokeStyle = '#e2b84a'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= 28; i++) { const t = i / 28, a = t * Math.PI * 4.2, r = 0.6 + t * 4.2; const px = sx + Math.cos(a) * r, py = sy + Math.sin(a) * r * 0.9; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+  ctx.stroke();
+  // candles at the front corners, and flowers left as offerings
+  for (const [cx, cy] of [[x - 0.22, y + 0.24], [x + 0.24, y - 0.22]] as const) {
+    line(ctx, [cx, cy, 9], [cx, cy, 15], '#f1e7cf', 2.2);
+    const [fx, fy] = P(cx, cy, 17);
+    ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.ellipse(fx, fy, 1.4, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (season !== 3) {
+    const cols = ['#e86f8a', '#f2cf4a', '#ffffff', '#b48ae8'];
+    for (let i = 0; i < 5; i++) { const [fx, fy] = P(x - 0.25 + i * 0.1, y + 0.36, 4.5); ctx.fillStyle = cols[i % 4]; ctx.beginPath(); ctx.arc(fx, fy, 1.5, 0, Math.PI * 2); ctx.fill(); }
+  }
 }
 
 function drawStall(ctx: Ctx, b: Building, season: number) {

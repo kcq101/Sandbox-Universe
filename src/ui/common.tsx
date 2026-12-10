@@ -1,3 +1,4 @@
+import { powerCost } from '../sim/spirit';
 import { createContext, useContext } from 'react';
 import type { Sim } from '../sim/sim';
 import type { Agent, SimEvent } from '../sim/types';
@@ -17,7 +18,7 @@ export interface AppCtx {
   setView: (v: View) => void;
   tab: Tab | null;
   setTab: (t: Tab | null) => void;
-  toast: (msg: string) => void;
+  toast: (msg: string, eventId?: number) => void;
   replaceSim: (s: Sim) => void;
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -29,6 +30,14 @@ export type Tool = { kind: 'inspect' } | { kind: 'place'; building: string } | {
 
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);
+
+/** What a power costs right now ('' in free play), and why it can't be used, if it can't. */
+export function powerPrice(sim: Sim, kind: string): { cost: number; label: string; blocked: string } {
+  const sp = sim.s.spirit;
+  const cost = sp?.rules ? powerCost(kind) : 0;
+  const blocked = !sp?.rules || !cost ? '' : sp.forgotten ? 'You have been forgotten. Your powers are gone.' : sp.favor < cost ? `Not enough favor: needs ✨${cost}, you have ✨${Math.floor(sp.favor)}.` : '';
+  return { cost, label: cost ? `✨${cost}` : '', blocked };
+}
 
 /** localStorage that never throws (it can be unavailable inside sandboxed viewers). */
 export const safeLS = {

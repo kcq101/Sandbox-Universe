@@ -7,7 +7,9 @@ import { INTERVENTIONS } from '../sim/interventions';
 import { VARIATIONS, compareTimelines, verifyReplay, type Comparison } from '../sim/experiment';
 import { createWesthaven } from '../sim/genesis';
 import { Sim } from '../sim/sim';
-import { useApp, Portrait, Spark, EventLine, AgentLink, Section, CatDot, moodWord, agentAge, safeLS } from './common';
+import { useApp, Portrait, Spark, EventLine, AgentLink, Section, CatDot, moodWord, agentAge, safeLS, powerPrice } from './common';
+import { PRAYER_ICON, faithWord, spiritStats } from '../sim/spirit';
+import type { Prayer } from '../sim/types';
 import { AWAY_MODES, awayMode, type AwayMode } from '../sim/digest';
 import { CAT_COLOR } from '../render/palette';
 import { putWorld, listWorlds, getWorld, deleteWorld, downloadJSON, prepareDownloads, type SaveMeta } from '../store/db';
@@ -190,11 +192,11 @@ const PLACEABLE: [string, string][] = [['house', '🏠'], ['cottage', '🛖'], [
 const PAINTS: [string, string, string][] = [['grass', 'Grass', '#86b552'], ['meadow', 'Meadow', '#9fc46a'], ['forest', 'Forest', '#3f7a34'], ['water', 'Water', '#4f8fb0'], ['path', 'Path', '#b08b5c'], ['road', 'Road', '#c9b48e'], ['farmland', 'Field', '#8a6442'], ['rock', 'Stone', '#9a958c'], ['ore', 'Iron', '#a0583a'], ['sand', 'Sand', '#e3cf98']];
 
 export function BuildTab() {
-  const { tool, setTool } = useApp();
+  const { sim, tool, setTool } = useApp();
   const brush = tool.kind === 'paint' ? tool.r : 1;
   return (
     <div className="panel build">
-      <header><h2>Architect</h2><div className="sub">Shape the land. Villagers decide for themselves what to do with it.</div></header>
+      <header><h2>Architect</h2><div className="sub">Shape the land. Villagers decide for themselves what to do with it.{sim.s.spirit?.rules ? ` Each building costs ${powerPrice(sim, 'place_building').label}, demolishing ${powerPrice(sim, 'demolish').label}, a hamlet ${powerPrice(sim, 'found_settlement').label}, and painting ${powerPrice(sim, 'paint').label} a stroke.` : ''}</div></header>
       <div className="tool-row">
         <button className={'tool' + (tool.kind === 'inspect' ? ' on' : '')} onClick={() => setTool({ kind: 'inspect' })}>🔍<span>Inspect</span></button>
         <button className={'tool' + (tool.kind === 'demolish' ? ' on' : '')} onClick={() => setTool({ kind: 'demolish' })}>🧨<span>Demolish</span></button>
@@ -213,35 +215,115 @@ export function BuildTab() {
   );
 }
 
-// ------------------------------------------------------------------ Influence
+// ------------------------------------------------------------------ Spirit (the player's role)
+
+function PrayerCard({ p }: { p: Prayer }) {
+  const { sim, toast, focusAgent } = useApp();
+  const a = sim.agent(p.agentId);
+  if (!a) return null;
+  const sp = sim.s.spirit!;
+  const short = sp.rules && sp.favor < p.cost;
+  const left = Math.max(0, p.expires - sim.s.minute);
+  const answer = () => {
+    const ev = sim.intervene('answer', { prayer: p.id });
+    toast(ev ? `✨ ${ev.text}` : 'The prayer could not be answered now.', ev?.id);
+  };
+  return (
+    <div className={'prayer' + (p.kind === 'vengeance' ? ' dark' : '')} data-testid="prayer">
+      <button className="prayer-who" onClick={() => focusAgent(a.id, true)} aria-label={`Show ${a.first} on the map`}><Portrait a={a} size={40} /></button>
+      <div className="prayer-body">
+        <div className="prayer-h"><b>{a.first} {a.last}</b> <span className="dim small">{PRAYER_ICON[p.kind]} · {faithWord(a.faith ?? 0).toLowerCase()} · fades in {left >= 60 ? `${Math.round(left / 60)}h` : `${left}m`}</span></div>
+        <div className="prayer-text">“{p.text}”</div>
+        <ul className="prayer-why">{p.why.map((w, i) => <li key={i}>{w}</li>)}</ul>
+        {p.ripple && <div className="prayer-ripple">⚖ {p.ripple}</div>}
+        <div className="prayer-actions">
+          <button className="btn primary small" data-testid="answer" disabled={short || sp.forgotten} onClick={answer}>{sp.rules ? `Answer ✨${p.cost}` : 'Answer'}</button>
+          <button className="btn small" onClick={() => { sim.intervene('ignore', { prayer: p.id }); toast(`${a.first}'s prayer goes unanswered.`); }}>Let it go</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function InfluenceTab() {
   const { sim, toast, setTool, tool } = useApp();
   const [tax, setTax] = useState(Math.round(sim.s.village.taxRate * 100));
-  const fire = (kind: string) => { const ev = sim.intervene(kind); toast(ev ? ev.text : 'Nothing happened.'); };
+  const sp = sim.s.spirit!;
+  const st = spiritStats(sim.s);
+  const use = (kind: string, params: Record<string, number | string> = {}) => {
+    const pp = powerPrice(sim, kind);
+    if (pp.blocked) { toast(pp.blocked); return null; }
+    const ev = sim.intervene(kind, params);
+    toast(ev ? ev.text : 'Nothing happened.');
+    return ev;
+  };
   const groups: [string, string][] = [['nature', 'Nature'], ['economy', 'Economy'], ['society', 'Society']];
+  const lightning = powerPrice(sim, 'fire');
+  const living = st.believers + st.unsure + st.doubters;
   return (
     <div className="panel influence">
-      <header><h2>Influence</h2><div className="sub">Nudge the world and watch how people respond. Every act is recorded.</div></header>
+      <header><h2>The Spirit of the Valley</h2><div className="sub">{sp.rules ? 'Villagers pray to you when they are in trouble. Answering costs favor; their faith gives it back.' : 'Free play: every power is yours to use at no cost. Turn the spirit\'s rules back on in 🧪 Lab.'}</div></header>
+      {sp.rules && (
+        <div className="favor-card" data-testid="favor-card">
+          <div className="favor-top"><span className="fv">✨ <b>{Math.floor(sp.favor)}</b><span className="dim"> / {st.cap} favor</span></span><span className="dim small">+{st.income.toFixed(0)} a day</span></div>
+          <div className="favor-bar"><i style={{ width: `${Math.min(100, (sp.favor / st.cap) * 100)}%` }} /></div>
+          <div className="faith-split" aria-label="Faith in the village">
+            <i className="b" style={{ flex: st.believers }} /><i className="u" style={{ flex: st.unsure }} /><i className="d" style={{ flex: st.doubters }} />
+          </div>
+          <div className="faith-legend small"><span><i className="b" /> {st.believers} believe</span><span><i className="u" /> {st.unsure} unsure</span><span><i className="d" /> {st.doubters} doubt</span></div>
+          {sp.forgotten && <p className="note">You have been forgotten. Without believers your power has faded.</p>}
+          {!sp.forgotten && st.believers === 0 && <p className="note warn">Nobody believes in you any more. If doubt spreads much further, you will be forgotten.</p>}
+        </div>
+      )}
+      {sp.rules && (
+        <Section title={`Prayers${sp.prayers.length ? ` (${sp.prayers.length})` : ''}`}>
+          {sp.prayers.length ? sp.prayers.slice().sort((x, y) => x.expires - y.expires).map((p) => <PrayerCard key={p.id} p={p} />)
+            : <p className="note dim">{sp.asleep ? 'You were asleep.' : 'Nobody is praying right now.'} Prayers come from real troubles: drought, hunger, failing shops, lost work, love, grief, elections, and grudges.</p>}
+        </Section>
+      )}
+      {sp.rules && (
+        <Section title="Your legend">
+          <div className="legend-row small">
+            <span><b>{sp.answered}</b> prayers answered</span><span><b>{sp.unanswered}</b> unheard</span>
+            <span>{sp.shrineId >= 0 ? (sim.building(sp.shrineId)?.built ? '⛩ A shrine stands in your honour' : '⛩ A shrine is being raised') : `⛩ A shrine once ${Math.max(0, 15 - st.believers)} more believe and you've answered ${Math.max(0, 5 - sp.answered)} more`}</span>
+          </div>
+          <p className="note dim">{Math.round((st.believers / Math.max(1, living)) * 100)}% of the village believes in you.</p>
+        </Section>
+      )}
       {groups.map(([g, label]) => (
         <Section key={g} title={label}>
-          <div className="grid-tools">{INTERVENTIONS.filter((i) => i.group === g).map((i) => <button key={i.kind} className="tool" onClick={() => fire(i.kind)}>{i.icon}<span>{i.label}</span><small>{i.desc}</small></button>)}</div>
+          <div className="grid-tools">{INTERVENTIONS.filter((i) => i.group === g).map((i) => { const pp = powerPrice(sim, i.kind); return <button key={i.kind} className={'tool' + (pp.blocked ? ' dim-tool' : '')} onClick={() => use(i.kind)}>{i.icon}<span>{i.label}</span><small>{i.desc}</small>{pp.label && <em className="cost">{pp.label}</em>}</button>; })}</div>
         </Section>
       ))}
       <Section title="Strike with lightning">
-        <button className={'btn' + (tool.kind === 'fire' ? ' on' : '')} onClick={() => setTool(tool.kind === 'fire' ? { kind: 'inspect' } : { kind: 'fire' })}>⚡ {tool.kind === 'fire' ? 'Tap a building… (cancel)' : 'Choose a building'}</button>
+        <button className={'btn' + (tool.kind === 'fire' ? ' on' : '')} onClick={() => { if (lightning.blocked) { toast(lightning.blocked); return; } setTool(tool.kind === 'fire' ? { kind: 'inspect' } : { kind: 'fire' }); }}>⚡ {tool.kind === 'fire' ? 'Tap a building… (cancel)' : 'Choose a building'}{lightning.label && <em className="cost"> {lightning.label}</em>}</button>
       </Section>
       <Section title="Introduce a technology">
         {Object.entries(TECHNOLOGIES).map(([k, t]) => {
           const has = sim.s.village.technologies.includes(k);
-          return <div key={k} className="tech-row"><span>{t.icon} <b>{t.label}</b><span className="dim small"> — {t.desc}</span></span><button className="btn small" disabled={has} onClick={() => { const ev = sim.intervene('tech', { tech: k }); if (ev) toast(ev.text); }}>{has ? 'Known' : 'Introduce'}</button></div>;
+          const pp = powerPrice(sim, 'tech');
+          return <div key={k} className="tech-row"><span>{t.icon} <b>{t.label}</b><span className="dim small"> — {t.desc}</span></span><button className="btn small" disabled={has} onClick={() => use('tech', { tech: k })}>{has ? 'Known' : `Introduce${pp.label ? ' ' + pp.label : ''}`}</button></div>;
         })}
       </Section>
       <Section title="Decree a tax rate">
-        <div className="tax"><input type="range" min={0} max={40} value={tax} onChange={(e) => setTax(+e.target.value)} /><b>{tax}%</b><button className="btn small" onClick={() => { sim.intervene('set_tax', { rate: tax / 100 }); toast(`Market tax decreed at ${tax}%`); }}>Decree</button></div>
+        <div className="tax"><input type="range" min={0} max={40} value={tax} onChange={(e) => setTax(+e.target.value)} /><b>{tax}%</b><button className="btn small" onClick={() => { if (use('set_tax', { rate: tax / 100 })) toast(`Market tax decreed at ${tax}%`); }}>Decree{powerPrice(sim, 'set_tax').label ? ' ' + powerPrice(sim, 'set_tax').label : ''}</button></div>
       </Section>
-      <p className="note dim">To meddle in a relationship, open a villager → Bonds → choose someone → 🤝 or ⚔.</p>
+      <p className="note dim">To meddle in a relationship, open a villager → Bonds → choose someone → 🤝 or ⚔ ({powerPrice(sim, 'alliance').label || 'free'}).</p>
     </div>
+  );
+}
+
+function RulesSetting() {
+  const { sim, toast } = useApp();
+  const on = !!sim.s.spirit?.rules;
+  return (
+    <Section title="Game rules">
+      <div className="seg" role="radiogroup" aria-label="Game rules">
+        <button role="radio" aria-checked={on} className={on ? 'on' : ''} data-testid="rules-on" onClick={() => { if (!on) { sim.intervene('rules', { on: 1 }); toast('The spirit\'s rules are back: powers cost favor.'); } }}>Spirit (the game)</button>
+        <button role="radio" aria-checked={!on} className={!on ? 'on' : ''} data-testid="rules-off" onClick={() => { if (on) { sim.intervene('rules', { on: 0 }); toast('Free play: every power costs nothing.'); } }}>Free play</button>
+      </div>
+      <p className="note dim">{on ? 'Villagers pray to you; powers cost favor, which grows with their faith.' : 'Every power is free and nobody prays. Good for experiments.'}</p>
+    </Section>
   );
 }
 
@@ -310,6 +392,7 @@ export function LabTab() {
           {!saves.length && <p className="note dim">No saved worlds yet. The world also autosaves every in-game day.</p>}
         </div>
       </Section>
+      <RulesSetting />
       <AwaySetting />
       <Section title="Run an experiment">
         <p className="note dim">Copies the present world twice, changes one condition in the second copy, and runs both forward with the same dice. Any difference comes from your change.</p>

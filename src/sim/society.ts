@@ -8,6 +8,7 @@ import { RNG } from './rng';
 import { SURNAMES, CLUB_NAMES, FIRST_F, FIRST_M } from './names';
 import { foodPriceIndex, newBusiness } from './economy';
 import { pantryFood, retag } from './agents';
+import { electionFavor } from './spirit';
 import { findLot, placeBuilding } from './placement';
 import { writeHistory } from './narrative';
 
@@ -190,7 +191,7 @@ export function leaveJob(sim: Sim, a: Agent) {
   if (a.occupation !== 'retired' && a.occupation !== 'child' && a.occupation !== 'student') a.occupation = 'unemployed';
 }
 
-function joinJob(sim: Sim, a: Agent, biz: Business) {
+export function joinJob(sim: Sim, a: Agent, biz: Business) {
   leaveJob(sim, a);
   biz.employees.push(a.id);
   a.businessId = biz.id;
@@ -1054,7 +1055,7 @@ function election(sim: Sim) {
       sc -= suspicion(voter, sim, (ev) => ev.type === 'embezzlement' && (ev.actors.includes(c.id))) * 35;
       // rumors may pin blame on the wrong person
       for (const b of voter.beliefs) { const ev = s.events[b.eventId]; if (ev?.type === 'embezzlement' && b.distorted && b.claim.startsWith(`${c.first} ${c.last}`)) sc -= b.confidence * 30; }
-      sc += (c.reputation - 50) * 0.3 + sim.rng.normal(0, 8);
+      sc += (c.reputation - 50) * 0.3 + electionFavor(s, c.id) + sim.rng.normal(0, 8);
       if (sc > bs) { bs = sc; best = c; }
     }
     votes.set(best.id, (votes.get(best.id) ?? 0) + 1);

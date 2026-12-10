@@ -8,6 +8,7 @@ import { clamp } from './rng';
 import { getRel, fullName } from './people';
 import { buyFood, buyRetail, tavernMeal, produce, constructionWork } from './economy';
 import { writeConversation, LINE_MINUTES, type Line } from './dialogue';
+import { blessed } from './spirit';
 
 // ------------------------------------------------------------------ helpers
 
@@ -467,7 +468,7 @@ export function bestShopFor(sim: Sim, a: Agent, good: 'bread' | 'tools' | 'furni
       const ev = sim.s.events[bl.eventId];
       if (ev && ev.businessId === biz.id && (ev.type === 'shortchanged' || ev.cat === 'conflict')) rumor -= bl.confidence;
     }
-    const score = -price * 0.35 - dist * 0.06 + relBonus + biz.reputation / 60 + rumor + sim.rng.range(0, 0.4);
+    const score = -price * 0.35 - dist * 0.06 + relBonus + biz.reputation / 60 + rumor + (blessed(biz, sim.day) ? 1.5 : 0) + sim.rng.range(0, 0.4);
     if (score > bs) { bs = score; best = biz; }
   }
   return best;
@@ -648,7 +649,7 @@ export function conversations(sim: Sim) {
   }
 }
 
-function isFamily(a: Agent, b: Agent) {
+export function isFamily(a: Agent, b: Agent) {
   if (a.parents.includes(b.id) || b.parents.includes(a.id)) return true;
   if (a.parents.length && a.parents.some((p) => b.parents.includes(p))) return true;
   return a.rel[b.id]?.tag === 'family' || a.rel[b.id]?.tag === 'spouse';

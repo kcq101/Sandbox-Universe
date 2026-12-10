@@ -1,6 +1,6 @@
 # Sandbox Universe — Westhaven
 
-A living, persistent world simulation. Fifty-odd villagers in the river village of Westhaven work, trade, gossip, court, marry, quarrel, vote, build and die — whether or not you are watching. You can observe them, investigate what really happened, reshape the land, nudge events, and run controlled what-if experiments on branching timelines.
+A living, persistent world simulation. Fifty-odd villagers in the river village of Westhaven work, trade, gossip, court, marry, quarrel, vote, build and die — whether or not you are watching. You play the unseen spirit of the valley: villagers in trouble pray to you, answered prayers become miracles that spread as rumours, faith gives you the favor to act, and if nobody believes you are forgotten. Or switch to free play and simply observe, investigate what really happened, reshape the land, nudge events, and run what-if experiments on branching timelines.
 
 Everything runs locally in the browser: no backend, no API keys, no external assets. All art is generated in code.
 
@@ -23,14 +23,14 @@ npm run test:e2e       # browser journeys on desktop + phone (Playwright; set CH
 npm run sim:headless -- 112 1847   # run 4 in-game years with no renderer and print the chronicle
 ```
 
-Useful URL parameters (dev and build): `?fresh=1` ignore the autosave · `?seed=N` new world from a seed · `?days=N&hour=H` pre-run the world · `?speed=0..5` · `?nowelcome=1` · `?zoom=1.4&x=28&y=28` · `?quality=low` · `?off=terrain,objects,weather` (profiling).
+Useful URL parameters (dev and build): `?fresh=1` ignore the autosave · `?seed=N` new world from a seed · `?days=N&hour=H` pre-run the world · `?speed=0..5` · `?nowelcome=1` · `?zoom=1.4&x=28&y=28` · `?quality=low` · `?free=1` (free play: no favor costs) · `?off=terrain,objects,weather` (profiling).
 
 ## Controls
 
 - Drag to pan, pinch or scroll to zoom, tap a person or building to inspect it.
 - Space pauses; keys 1–5 set speed; Esc clears the selection or tool.
 - Leave and come back: Westhaven keeps living while you're away (one day per hour, up to a season), then shows a **While you were away** summary. Leave it paused and it waits. Change this in **Lab**.
-- Dock: **People** (directory, follow anyone) · **Chronicle** (newspaper + seasonal historian) · **Village** (world intelligence) · **Build** (Architect) · **Influence** · **Lab** (save, snapshot, branch, experiment, determinism check).
+- Dock: **People** (directory, follow anyone) · **Chronicle** (newspaper + seasonal historian) · **Village** (world intelligence) · **Build** (Architect) · **Spirit** (prayers, favor, powers) · **Lab** (save, snapshot, branch, experiment, determinism check).
 
 ## Documents
 

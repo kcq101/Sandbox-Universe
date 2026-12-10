@@ -141,6 +141,7 @@ describe('knowledge, beliefs and rumor', () => {
 describe('interventions', () => {
   it('place and demolish buildings', () => {
     const sim = createWesthaven(8);
+    sim.intervene('rules', { on: 0 }); // free play: these tests are about what powers do, not what they cost
     const n = sim.s.buildings.length;
     const ev = sim.intervene('place_building', { kind: 'house', x: 12, y: 20 });
     expect(ev).not.toBeNull();
@@ -151,6 +152,7 @@ describe('interventions', () => {
   });
   it('environment, economy and social nudges take effect and are recorded', () => {
     const sim = createWesthaven(8);
+    sim.intervene('rules', { on: 0 }); // free play: these tests are about what powers do, not what they cost
     sim.intervene('drought');
     expect(sim.s.world.drySpell).toBeGreaterThanOrEqual(6);
     sim.intervene('tech', { tech: 'iron_plough' });
@@ -158,10 +160,11 @@ describe('interventions', () => {
     const [a, b] = sim.s.agents.filter((x) => ageOf(x.birthDay, 0) > 20);
     sim.intervene('discord', { a: a.id, b: b.id });
     expect(a.rel[b.id].rivalry).toBeGreaterThanOrEqual(45);
-    expect(sim.s.interventions.length).toBe(3);
+    expect(sim.s.interventions.length).toBe(4) // the rules switch is recorded too, so replays match;
   });
   it('paint terrain and found a settlement', () => {
     const sim = createWesthaven(8);
+    sim.intervene('rules', { on: 0 }); // free play: these tests are about what powers do, not what they cost
     sim.intervene('paint', { tile: 'forest', x: 10, y: 10, r: 1 });
     expect(sim.s.world.tiles[10 * sim.s.world.w + 10].tree).toBeGreaterThan(0);
     sim.intervene('found_settlement', { x: 50, y: 40, name: 'Testholt' });
@@ -314,5 +317,84 @@ describe('conversations', () => {
       const said = a.talk.filter((t) => sim.s.minute - t.minute < 1440).flatMap((t) => (t.lines ?? []).filter((l) => l.by === a.id).flatMap((l) => l.text.split(/(?<=[.!?]) /)).filter((x) => topic.test(x)).map((x) => x.replace(/[\d.]+/g, '#')));
       expect(new Set(said).size).toBe(said.length);
     }
+  });
+});
+
+describe('the spirit of the valley', () => {
+  const firstPrayer = (sim: Sim, max = 10) => {
+    for (let h = 0; h < max * 24 && !sim.s.spirit!.prayers.length; h++) sim.step(60);
+    return sim.s.spirit!.prayers[0];
+  };
+
+  it('villagers start with faith, and prayers come from real troubles', () => {
+    const sim = createWesthaven(1847);
+    const living = sim.living();
+    expect(living.every((a) => typeof a.faith === 'number')).toBe(true);
+    const believers = living.filter((a) => a.faith! >= 50).length;
+    expect(believers).toBeGreaterThan(3);
+    expect(believers).toBeLessThan(25);
+    const p = firstPrayer(sim);
+    expect(p).toBeDefined();
+    const a = sim.agent(p.agentId)!;
+    expect(a.alive).toBe(true);
+    expect(p.why.length).toBeGreaterThan(0);
+    // the prayer is recorded as a private event of the one who prayed
+    const ev = sim.s.events[p.eventId];
+    expect(ev.type).toBe('prayer');
+    expect(ev.secret).toBe(true);
+    expect(ev.actors).toEqual([a.id]);
+  });
+
+  it('answering costs favor, works a miracle that people hear of, and raises faith', () => {
+    const sim = createWesthaven(7);
+    const p = firstPrayer(sim);
+    const a = sim.agent(p.agentId)!;
+    const favor = sim.s.spirit!.favor, faith = a.faith!;
+    const ev = sim.intervene('answer', { prayer: p.id })!;
+    expect(ev).not.toBeNull();
+    expect(ev.type).toBe('miracle');
+    expect(ev.causes).toContain(p.eventId);
+    expect(sim.s.spirit!.favor).toBeCloseTo(favor - p.cost, 5);
+    expect(a.faith!).toBeGreaterThan(faith);
+    expect(sim.s.spirit!.prayers.some((x) => x.id === p.id)).toBe(false);
+    // word spreads: some who were not involved come to believe it happened
+    const before = sim.living().filter((x) => x.beliefs.some((b) => b.eventId === ev.id)).length;
+    sim.runDays(3);
+    expect(sim.living().filter((x) => x.beliefs.some((b) => b.eventId === ev.id)).length).toBeGreaterThan(before);
+  });
+
+  it('ignored prayers cost faith; powers cost favor; free play costs nothing', () => {
+    const sim = createWesthaven(99);
+    const p = firstPrayer(sim);
+    const a = sim.agent(p.agentId)!, faith = a.faith!;
+    sim.intervene('ignore', { prayer: p.id });
+    expect(a.faith!).toBeLessThan(faith);
+    const f0 = sim.s.spirit!.favor;
+    expect(sim.intervene('festival')).not.toBeNull();
+    expect(sim.s.spirit!.favor).toBeCloseTo(f0 - 15, 5);
+    sim.s.spirit!.favor = 5;
+    expect(sim.intervene('storm')).toBeNull(); // can't afford it
+    sim.intervene('rules', { on: 0 });
+    expect(sim.intervene('storm')).not.toBeNull();
+    expect(sim.s.spirit!.favor).toBe(5);
+  });
+
+  it('a spirit that never answers is eventually forgotten', () => {
+    const sim = createWesthaven(7);
+    let day = 0;
+    while (!sim.s.spirit!.forgotten && day < 84) { sim.runDays(1); day++; }
+    expect(sim.s.spirit!.forgotten).toBe(true);
+    expect(day).toBeGreaterThan(14);
+    expect(sim.intervene('festival')).toBeNull();
+  }, 60000);
+
+  it('answers are replayed exactly', () => {
+    const sim = createWesthaven(3);
+    const base = sim.snapshot();
+    const p = firstPrayer(sim);
+    sim.intervene('answer', { prayer: p.id });
+    sim.runDays(1);
+    const replayed = Sim.replay(base, sim.s.interventions, sim.s.minute);
+    expect(replayed.hash()).toBe(sim.hash());
   });
 });

@@ -309,6 +309,7 @@ export class Renderer {
     T = this.mark('glows', T);
     if (!this.off.has('weather')) this.drawWeather(sim, dtReal, season);
     T = this.mark('weather', T);
+    this.drawBeams();
     this.drawBubbles(sim, minuteNow);
     this.mark('bubbles', T);
   }
@@ -685,6 +686,59 @@ export class Renderer {
     void season;
   }
 
+  private beams: { x: number; y: number; t0: number }[] = [];
+  /** A miracle: a column of golden light on a tile, fading over a few seconds. */
+  beam(x: number, y: number) {
+    if (x < 0 || y < 0) return;
+    this.beams.push({ x, y, t0: this.t });
+    if (this.beams.length > 6) this.beams.shift();
+  }
+  private drawBeams() {
+    if (!this.beams.length) return;
+    const ctx = this.ctx;
+    this.beams = this.beams.filter((b) => this.t - b.t0 < 3.6);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of this.beams) {
+      const age = this.t - b.t0;
+      const env = Math.min(1, age / 0.35) * Math.max(0, 1 - Math.max(0, age - 1.6) / 2);
+      const sx = isoX(b.x, b.y), sy = isoY(b.x, b.y);
+      const g = ctx.createLinearGradient(0, sy - 220, 0, sy);
+      g.addColorStop(0, 'rgba(255,214,120,0)'); g.addColorStop(0.6, `rgba(255,214,120,${0.35 * env})`); g.addColorStop(1, `rgba(255,236,170,${0.75 * env})`);
+      const wd = 14 + Math.sin(age * 5) * 1.5;
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(sx - wd * 0.6, sy - 220); ctx.lineTo(sx + wd * 0.6, sy - 220); ctx.lineTo(sx + wd, sy); ctx.lineTo(sx - wd, sy); ctx.closePath(); ctx.fill();
+      const rg = ctx.createRadialGradient(sx, sy, 0, sx, sy, 34);
+      rg.addColorStop(0, `rgba(255,226,150,${0.6 * env})`); rg.addColorStop(1, 'rgba(255,226,150,0)');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.ellipse(sx, sy, 34, 17, 0, 0, Math.PI * 2); ctx.fill();
+      // motes drifting up
+      for (let i = 0; i < 10; i++) {
+        const k = (age * 0.45 + hash01(i, 7)) % 1;
+        const mx = sx + (hash01(i, 8) - 0.5) * 26 + Math.sin(age * 2 + i) * 3, my = sy - k * 150;
+        ctx.fillStyle = `rgba(255,240,190,${env * (1 - k) * 0.9})`;
+        ctx.beginPath(); ctx.arc(mx, my, 1.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** A small pulsing star over someone who is praying. */
+  private prayerSpark(sx: number, sy: number) {
+    const ctx = this.ctx;
+    const k = 0.65 + 0.35 * Math.sin(this.t * 3);
+    const r = 3.2 + k * 1.2, cy = sy - 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(sx, cy, 0, sx, cy, 9);
+    g.addColorStop(0, `rgba(255,214,110,${0.55 * k})`); g.addColorStop(1, 'rgba(255,214,110,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, cy, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = `rgba(255,${200 + Math.round(30 * k)},90,0.95)`;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? r * 0.38 : r; ctx.lineTo(sx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fill();
+  }
+
   private puff(sx: number, sy: number) {
     const ctx = this.ctx;
     ctx.fillStyle = 'rgba(255,253,245,0.92)';
@@ -723,10 +777,12 @@ export class Renderer {
     type B = { sx: number; sy: number; rows: string[]; tw: number; h: number; by: number; bx: number; name?: string };
     const list: B[] = [];
     const tags: { sx: number; sy: number; name: string }[] = [];
+    const praying = new Set(sim.s.spirit?.rules ? sim.s.spirit.prayers.map((p) => p.agentId) : []);
     for (const a of sim.s.agents) {
       if (!a.alive || a.inside >= 0) continue;
       const selected = this.sel.agent === a.id;
       const talking = !!a.bubble && minute <= a.bubbleUntil;
+      if (praying.has(a.id) && !talking) { const d0 = this.disp.get(a.id); if (d0) this.prayerSpark(isoX(d0.x, d0.y), isoY(d0.x, d0.y) - (selected ? 46 : 32)); }
       if (!selected && !talking) continue;
       const d = this.disp.get(a.id);
       if (!d) continue;

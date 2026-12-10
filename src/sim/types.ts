@@ -27,7 +27,7 @@ export interface Tile {
 export type BuildingKind =
   | 'house' | 'cottage' | 'farmhouse' | 'hall' | 'market' | 'tavern' | 'bakery'
   | 'smithy' | 'carpentry' | 'store' | 'mill' | 'lumber' | 'quarry' | 'mine'
-  | 'dock' | 'well' | 'shop';
+  | 'dock' | 'well' | 'shop' | 'shrine';
 
 export interface BuildingStyle {
   wall: number;      // palette index
@@ -95,6 +95,8 @@ export interface Business {
   todayExpense: number;
   todaySales: number;
   ledger: { day: number; income: number; expense: number; cash: number }[];
+  /** the spirit blessed this shop: customers favour it until this day (absent in older saves) */
+  blessedUntil?: number;
   reputation: number;      // 0..100 quality/reputation among customers
   hiring: boolean;
   unpaidDays: number;
@@ -222,6 +224,8 @@ export interface Agent {
   bubbleUntil: number;
   nextThink: number;        // minute of next decision
   talk: { minute: number; withId: number; line: string; lines?: { by: number; text: string }[] }[];
+  /** belief in the valley's spirit, 0–100 (absent in older saves until first loaded) */
+  faith?: number;
   /** lines still to say in the current conversation (absent in older saves) */
   script?: { at: number; until: number; text: string }[];
   helpedFire: number;
@@ -258,7 +262,7 @@ export interface Organization {
   data: Record<string, number>;
 }
 
-export type EventCat = 'economy' | 'social' | 'family' | 'politics' | 'environment' | 'discovery' | 'conflict' | 'emergency' | 'migration' | 'construction' | 'intervention' | 'history';
+export type EventCat = 'economy' | 'social' | 'family' | 'politics' | 'environment' | 'discovery' | 'conflict' | 'emergency' | 'migration' | 'construction' | 'intervention' | 'history' | 'spirit';
 
 export interface SimEvent {
   id: number;
@@ -362,4 +366,47 @@ export interface SimState {
   timelineName: string;
   parentTimeline: string;
   branchMinute: number;
+  /** the player's role as the valley's spirit (absent in older saves until first loaded) */
+  spirit?: SpiritState;
 }
+
+export type PrayerKind = 'rain' | 'food' | 'customers' | 'work' | 'love' | 'comfort' | 'victory' | 'vengeance' | 'home';
+
+export interface Prayer {
+  id: number;
+  kind: PrayerKind;
+  agentId: number;
+  /** another villager or business the prayer is about (-1 if none) */
+  target: number;
+  minute: number;
+  expires: number;
+  cost: number;
+  text: string;
+  /** the facts behind the prayer, as the player sees them */
+  why: string[];
+  /** who else answering would affect, if anyone */
+  ripple: string;
+  eventId: number;
+}
+
+export interface SpiritState {
+  /** the game's rules: powers cost favor. Off = free sandbox. */
+  rules: boolean;
+  favor: number;
+  prayers: Prayer[];
+  nextId: number;
+  answered: number;
+  unanswered: number;
+  /** while the player is away the spirit sleeps: no prayers, no penalties */
+  asleep: boolean;
+  forgotten: boolean;
+  /** consecutive days with no believers */
+  emptyDays: number;
+  /** agent id → day of their last prayer */
+  lastPrayer: Record<number, number>;
+  /** an election candidate the spirit has smiled on, until a day */
+  favored: { agentId: number; until: number } | null;
+  shrineId: number;
+  history: { day: number; believers: number; favor: number }[];
+}
+

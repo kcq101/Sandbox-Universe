@@ -73,7 +73,7 @@ export function placeBuilding(s: SimState, rng: RNG, kind: BuildingKind, lot: Lo
     door: lot.door, settlementId: settlementFor(s, lot.x, lot.y),
     style: {
       wall: rng.int(0, 7), roof: rng.int(0, 6),
-      roofType: kind === 'cottage' || kind === 'farmhouse' ? 'thatch' : kind === 'hall' || kind === 'store' ? 'hip' : kind === 'market' || kind === 'dock' || kind === 'well' ? 'flat' : rng.chance(0.75) ? 'gable' : 'hip',
+      roofType: kind === 'cottage' || kind === 'farmhouse' ? 'thatch' : kind === 'hall' || kind === 'store' ? 'hip' : kind === 'market' || kind === 'dock' || kind === 'well' || kind === 'shrine' ? 'flat' : rng.chance(0.75) ? 'gable' : 'hip',
       floors: kind === 'hall' || kind === 'tavern' || (kind === 'house' && rng.chance(0.4)) ? 2 : 1,
       seed: rng.int(0, 1e6),
     },
