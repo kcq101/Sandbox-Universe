@@ -31,7 +31,7 @@ export function clockLabel(minute: number): string {
 }
 
 export const BASE_PRICE: Record<Good, number> = {
-  grain: 1.5, produce: 2.4, fish: 3, bread: 3.5, wood: 2.5, stone: 3, ore: 5, tools: 24, furniture: 30, wares: 16,
+  grain: 1.5, produce: 2.4, fish: 3, bread: 3.5, wood: 3.5, stone: 4.5, ore: 7, tools: 24, furniture: 30, wares: 16,
 };
 export const NUTRITION: Partial<Record<Good, number>> = { bread: 1.0, fish: 1.0, produce: 0.8, grain: 0.4 };
 export const SPOIL: Record<Good, number> = {

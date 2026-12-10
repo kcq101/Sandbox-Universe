@@ -575,7 +575,8 @@ function bestGap(sim: Sim): BusinessKind | null {
   return best;
 }
 
-export function startBusiness(sim: Sim, a: Agent, kind: BusinessKind, viaPlayer = false): boolean {
+export function startBusiness(sim: Sim, a: Agent, kind: BusinessKind, investor = false): boolean {
+  const viaPlayer = investor;
   const s = sim.s;
   const def = BUSINESS_DEFS[kind];
   const hh = sim.household(a.householdId);
@@ -604,7 +605,7 @@ export function startBusiness(sim: Sim, a: Agent, kind: BusinessKind, viaPlayer 
     site.name = name; site.vacantSince = -1;
     const biz = newBusiness(sim, kind, a.id, site.id, name, capital);
     biz.debt = loan;
-    joinJob(sim, a, biz);
+    if (viaPlayer) biz.employees = []; else joinJob(sim, a, biz);
     if (kind === 'farm') claimFields(sim, biz, site);
     const ev = sim.addEvent({ cat: 'economy', type: 'business_opened', importance: 3, text: `${fullName(a)} opened ${name}`, detail: loan ? `${a.first} borrowed ${Math.round(loan)} coins from the village to get started.` : `${a.first} put ${Math.round(capital)} coins into the venture.`, actors: [a.id], businessId: biz.id, buildingId: site.id });
     sim.remember(a, `Opened ${name}`, 0.9, 1, [], ev.id);
@@ -619,9 +620,8 @@ export function startBusiness(sim: Sim, a: Agent, kind: BusinessKind, viaPlayer 
   const funds = Math.min(hh.purse * 0.75, def.startup * 1.3);
   hh.purse -= funds;
   const b = placeBuilding(s, sim.rng, def.building, lot, { name, built: false, sponsor: `household:${hh.id}`, purpose: `biz:${kind}:${a.id}`, funds });
-  const ev = sim.addEvent({ cat: 'construction', type: 'commissioned', importance: 2, text: `${fullName(a)} broke ground on ${name}`, actors: [a.id], buildingId: b.id });
+  const ev = sim.addEvent({ cat: 'construction', type: 'commissioned', importance: 2, text: `${fullName(a)} broke ground on ${name}`, actors: [a.id], buildingId: b.id, data: viaPlayer ? { investor: 1 } : {} });
   if (a.decisions[0]) a.decisions[0].eventId = ev.id;
-  void viaPlayer;
   return true;
 }
 
@@ -704,7 +704,7 @@ function businessReviews(sim: Sim) {
       if (staff.length && biz.daysLosing >= 4) opts.push({ key: 'lay_off', label: 'Let a worker go', score: (1 - t.agreeableness) * 0.7 + biz.daysLosing * 0.05 + (biz.cash < 0 ? 0.3 : 0), factors: f });
       const elder = sim.agent(s.village.elderId);
       if (elder && s.village.treasury > 180 && elder.id !== owner.id && biz.debt <= 0) opts.push({ key: 'loan', label: `Ask ${elder.first} for a village loan`, score: 0.35 + (owner.rel[elder.id]?.trust ?? 0) / 100, factors: [`Treasury holds ${Math.round(s.village.treasury)}c`] });
-      if (biz.daysLosing >= 6 || biz.cash < -25) opts.push({ key: 'close', label: 'Close the business', score: t.neuroticism * 0.5 + biz.daysLosing * 0.06 + (biz.cash < -30 ? 0.6 : 0) - t.ambition * 0.4 - (owner.ambition === 'own_business' ? 0.3 : 0), factors: f });
+      if (biz.daysLosing >= (seasonal ? 10 : 6) || biz.cash < -25) opts.push({ key: 'close', label: 'Close the business', score: t.neuroticism * 0.5 + biz.daysLosing * 0.05 + (biz.cash < -30 ? 0.6 : 0) - t.ambition * 0.4 - (owner.ambition === 'own_business' ? 0.3 : 0) - (seasonal ? 0.3 : 0), factors: f });
       opts.push({ key: 'persevere', label: 'Hold on — things will turn', score: t.ambition * 0.7 + 0.25 - biz.daysLosing * 0.03, factors: ['Optimism'] });
       const choice = deliberate(sim, owner, `${biz.name} is struggling`, opts);
       if (choice === 'cut_prices') for (const g of def.sellsRetail) biz.prices[g] = (biz.prices[g] ?? BASE_PRICE[g]) * 0.88;
@@ -800,6 +800,20 @@ function housing(sim: Sim) {
 
 function upgradeHomes(sim: Sim) {
   const s = sim.s;
+  // wealthy, ambitious households invest in new ventures that employ others
+  if (dayOfSeason(sim.day) === 4) for (const hh of s.households) {
+    if (!hh.members.length || hh.purse < 520) continue;
+    const head = hh.members.map((id) => sim.agent(id)!).filter((m) => m && age(sim, m) >= 25 && age(sim, m) < RETIRE_AGE).sort((x, y) => y.traits.ambition - x.traits.ambition)[0];
+    if (!head) continue;
+    const kind = bestGap(sim);
+    if (!kind) continue;
+    const def = BUSINESS_DEFS[kind];
+    const choice = deliberate(sim, head, 'What to do with the family savings', [
+      { key: 'invest', label: `Back a new ${def.label.toLowerCase()}`, score: head.traits.ambition * 0.8 + (head.ambition === 'wealth' || head.ambition === 'own_business' ? 0.4 : 0) + marketGap(sim, kind) * 0.5, factors: [`Savings ${Math.round(hh.purse)}c`, `Village needs a ${def.label.toLowerCase()}`] },
+      { key: 'hold', label: 'Keep the money safe', score: 0.6 + head.traits.neuroticism * 0.3, factors: ['Caution'] },
+    ]);
+    if (choice === 'invest') startBusiness(sim, head, kind, true);
+  }
   for (const hh of s.households) {
     if (!hh.members.length || hh.purse < 380 || !sim.rng.chance(0.08)) continue;
     const home = sim.building(hh.homeId);
@@ -1267,7 +1281,8 @@ export function onBuilt(sim: Sim, buildingId: number, purpose: string, eventId: 
     const bk = a1 as BusinessKind;
     if (owner?.alive) {
       const biz = newBusiness(sim, bk, owner.id, b.id, b.name, Math.max(0, leftover));
-      joinJob(sim, owner, biz);
+      const invested = sim.s.events[eventId]?.causes.some((c) => sim.s.events[c]?.data.investor) || owner.businessId >= 0 && sim.business(owner.businessId)?.ownerId === owner.id;
+      if (invested) biz.employees = []; else joinJob(sim, owner, biz);
       if (bk === 'farm') claimFields(sim, biz, b);
       const ev = sim.addEvent({ cat: 'economy', type: 'business_opened', importance: 3, text: `${fullName(owner)} opened ${b.name}`, actors: [owner.id], businessId: biz.id, buildingId: b.id, causes: [eventId] });
       sim.remember(owner, `Opened ${b.name}`, 0.9, 1, [], ev.id);

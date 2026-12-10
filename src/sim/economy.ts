@@ -315,7 +315,9 @@ export function endOfDayEconomy(sim: Sim) {
       if (!a || !a.alive) continue;
       const showed = a.workedToday >= 120 || ageNow(sim, a) < 16 && a.workedToday > 0;
       if (!showed) continue;
-      const wage = ageNow(sim, a) < 16 ? biz.wage * 0.4 : biz.wage;
+      // farm and fishing hands are kept on reduced winter pay
+      const winterCut = seasonOf(day) === 3 && (biz.kind === 'farm' || biz.kind === 'fishery') ? 0.35 : 1;
+      const wage = (ageNow(sim, a) < 16 ? biz.wage * 0.4 : biz.wage) * winterCut;
       const hh = sim.household(a.householdId);
       if (biz.cash >= wage) {
         biz.cash -= wage; biz.todayExpense += wage;
@@ -375,7 +377,8 @@ export function endOfDayEconomy(sim: Sim) {
     const last3 = biz.ledger.slice(-3).reduce((t, l) => t + l.income - l.expense, 0);
     const losing = last3 < -3 || (biz.produced < 0.3 && biz.todaySales < 0.3 && def.outputs.length > 0 && sim.s.world.weather !== 'storm');
     void profit;
-    biz.daysLosing = losing ? biz.daysLosing + 1 : Math.max(0, biz.daysLosing - (tech(sim, 'bookkeeping') ? 2 : 1));
+    const offSeason = (biz.kind === 'farm' || biz.kind === 'fishery') && seasonOf(day) === 3;
+    biz.daysLosing = losing && !offSeason ? biz.daysLosing + 1 : Math.max(0, biz.daysLosing - (tech(sim, 'bookkeeping') ? 2 : 1));
     biz.todayIncome = 0; biz.todayExpense = 0; biz.todaySales = 0; biz.produced = 0;
   }
 
@@ -385,7 +388,9 @@ export function endOfDayEconomy(sim: Sim) {
     m.demand[g] = m.demand[g] * 0.8 + bought * 0.2;
     const target = marketTarget(sim, g);
     const ratio = Math.pow((target + 4) / (m.stock[g] + 4), 0.55);
-    const p = BASE_PRICE[g] * clamp(ratio, 0.35, 3.5);
+    // raw materials can always be sold to outside traders, which puts a floor under their price
+    const floor = g === 'wood' || g === 'stone' || g === 'ore' ? 0.85 : 0.45;
+    const p = BASE_PRICE[g] * clamp(ratio, floor, 3.5);
     m.price[g] = Math.round((m.price[g] * 0.65 + p * 0.35) * 100) / 100;
   }
   m.history.push({ day, price: { ...m.price }, stock: Object.fromEntries(GOODS.map((g) => [g, Math.round(m.stock[g])])) });
@@ -442,7 +447,7 @@ export function caravan(sim: Sim, causeId: number) {
     const target = storeTarget(sim, g);
     if (m.stock[g] > target * 1.15) {
       const units = (m.stock[g] - target) * 0.8;
-      m.stock[g] -= units; income += units * BASE_PRICE[g] * 0.75; sold.push(`${Math.round(units)} ${GOOD_LABEL[g].toLowerCase()}`);
+      m.stock[g] -= units; income += units * BASE_PRICE[g] * (g === 'wood' || g === 'stone' || g === 'ore' ? 0.9 : 0.75); sold.push(`${Math.round(units)} ${GOOD_LABEL[g].toLowerCase()}`);
     }
   }
   const foodStock = m.stock.produce + m.stock.fish + m.stock.grain * 0.4;
@@ -470,7 +475,7 @@ export function caravan(sim: Sim, causeId: number) {
       if (biz.kind === 'bakery' || biz.kind === 'tavern' || biz.kind === 'store') continue;
       const extra = (biz.inventory[g] ?? 0) - keep[g]!;
       if (extra < 1) continue;
-      const pay = extra * BASE_PRICE[g] * 0.55;
+      const pay = extra * BASE_PRICE[g] * (g === 'wood' || g === 'stone' || g === 'ore' ? 0.85 : g === 'tools' || g === 'furniture' ? 0.7 : 0.5);
       biz.inventory[g] = keep[g]!; taxed(sim, biz, pay); fromBiz += pay;
     }
     if (biz.kind === 'store') {
