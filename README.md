@@ -1,0 +1,28 @@
+# Sandbox Universe — Westhaven
+
+A living, persistent world simulation. Fifty-odd villagers in the river village of Westhaven work, trade, gossip, court, marry, quarrel, vote, build and die — whether or not you are watching. You can observe them, investigate what really happened, reshape the land, nudge events, and run controlled what-if experiments on branching timelines.
+
+Everything runs locally in the browser: no backend, no API keys, no external assets. All art is generated in code.
+
+## Run it
+
+```bash
+npm install
+npm run dev            # http://127.0.0.1:5173
+npm run build          # dist/index.html — one self-contained file (~165 kB gzipped)
+npm test               # simulation unit tests (Vitest)
+npm run test:e2e       # browser journeys on desktop + phone (Playwright; set CHROME_PATH if Chrome isn't at /usr/bin/google-chrome)
+npm run sim:headless -- 112 1847   # run 4 in-game years with no renderer and print the chronicle
+```
+
+Useful URL parameters (dev and build): `?fresh=1` ignore the autosave · `?seed=N` new world from a seed · `?days=N&hour=H` pre-run the world · `?speed=0..5` · `?nowelcome=1` · `?zoom=1.4&x=28&y=28` · `?quality=low` · `?off=terrain,objects,weather` (profiling).
+
+## Controls
+
+- Drag to pan, pinch or scroll to zoom, tap a person or building to inspect it.
+- Space pauses; keys 1–5 set speed; Esc clears the selection or tool.
+- Dock: **People** (directory, follow anyone) · **Chronicle** (newspaper + seasonal historian) · **Village** (world intelligence) · **Build** (Architect) · **Influence** · **Lab** (save, snapshot, branch, experiment, determinism check).
+
+## Documents
+
+[PROJECT_VISION](PROJECT_VISION.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DECISIONS](DECISIONS.md) · [ROADMAP](ROADMAP.md) · [TESTING](TESTING.md) · [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md)

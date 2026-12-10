@@ -89,11 +89,31 @@ export async function deleteWorld(id: string): Promise<void> {
   });
 }
 
-export function downloadJSON(name: string, state: SimState) {
-  const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
+type DownloadsNS = { save: (r: { filename: string; data: string | Blob }) => Promise<{ status: string }> } | null;
+type ClaudeWin = { claude?: { use?: (n: string) => Promise<unknown> } };
+let dlPromise: Promise<DownloadsNS> | null = null;
+/** Inside the Claude artifact viewer, files are offered through its downloads capability. */
+export function prepareDownloads() {
+  if (dlPromise || typeof window === 'undefined') return;
+  const c = (window as unknown as ClaudeWin).claude;
+  dlPromise = c?.use ? (c.use('downloads') as Promise<DownloadsNS>).catch(() => null) : Promise.resolve(null);
+}
+
+/** Returns 'saved', 'declined', or an error code. */
+export async function downloadJSON(name: string, state: SimState): Promise<string> {
+  const filename = name.replace(/[^a-z0-9 _.-]/gi, '_') + '.json';
+  const data = JSON.stringify(state);
+  prepareDownloads();
+  const dl = await Promise.race([dlPromise!, new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  if (dl) {
+    try { await dl.save({ filename, data: new Blob([data], { type: 'application/json' }) }); return 'saved'; }
+    catch (e) { return (e as { code?: string })?.code ?? 'unavailable'; }
+  }
+  const blob = new Blob([data], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = name.replace(/[^a-z0-9 _.-]/gi, '_') + '.json';
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return 'saved';
 }

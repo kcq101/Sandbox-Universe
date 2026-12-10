@@ -1,0 +1,28 @@
+# Testing
+
+## Automated
+
+| Suite | Command | Count | Covers |
+|---|---|---|---|
+| Unit (Vitest, Node) | `npm test` | 19 | world-gen invariants and geography, stable ids, doors/footprints, family structure and pre-history; same-seed determinism; snapshot round-trip; replay with interventions; two-year health on two seeds (population, businesses, hunger, no NaN, elections, caravans, social events, historian); belief spread, multi-hop gossip, fabricated rumours; building placement/demolition; drought, tech, discord, paint, settlements; pathfinding contiguity; lab comparison (variant differs, no-op identical); speed budget |
+| End-to-end (Playwright, Chrome) | `npm run test:e2e` | 24 (12 journeys × desktop 1280×800 and Pixel 7 touch) | welcome; clock advance/pause/speed; people directory → dossier (Overview, Bonds, Mind, Life); tapping a villager on the map; Chronicle → lead story → event inquiry → Historian; Village KPIs → business inspector; Architect placement on the canvas; Influence weather + technology; Lab save/load, snapshot, replay verification, 7-day experiment, branching; persistence across reload; bad import handled; top speed with no page errors |
+
+Last run: 19/19 unit, 24/24 end-to-end.
+
+## Visual QA performed
+
+Screenshots inspected at 390×844 (phone, DPR 2), 900–1280 wide desktop, and inside the artifact viewer: whole-map diorama, village close-up, lake shoreline, night lighting, all four seasons, rain/snow, fire with neighbours responding, construction scaffolding, every tab and panel. Issues found and fixed: checkerboard grass grid, staircase shoreline, scalloped water/overlapping deep-water circles, clipped clock on narrow phones, round "ball" flames, stale "Vacant House" names, empty first Chronicle.
+
+## Performance
+
+Measured in headless Chrome with software rasterisation (a pessimistic proxy for a phone GPU):
+
+- Desktop 1280×800: 60 fps median at normal and far zoom (after moving sky/vignette to CSS and adding the far-zoom terrain mip).
+- Phone 390×844 at DPR 2: ~30 fps median; adaptive resolution lowers DPR if it falls under ~26.
+- Simulation: ~45 ms per in-game day for 50 villagers (Node).
+
+Profiling aids: `renderer.prof = {}` in the console collects per-section timings; `?off=terrain,objects,weather,slab,clouds,water` disables sections.
+
+## Manual checks still worth doing on real hardware
+
+Touch pinch-zoom feel on iOS Safari; frame rate on a mid-range Android phone; IndexedDB persistence inside the Claude mobile app.

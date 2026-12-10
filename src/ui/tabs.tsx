@@ -9,7 +9,7 @@ import { createWesthaven } from '../sim/genesis';
 import { Sim } from '../sim/sim';
 import { useApp, Portrait, Spark, EventLine, AgentLink, Section, CatDot, moodWord, agentAge } from './common';
 import { CAT_COLOR } from '../render/palette';
-import { putWorld, listWorlds, getWorld, deleteWorld, downloadJSON, type SaveMeta } from '../store/db';
+import { putWorld, listWorlds, getWorld, deleteWorld, downloadJSON, prepareDownloads, type SaveMeta } from '../store/db';
 import { useEffect } from 'react';
 
 // ------------------------------------------------------------------ People (Observer)
@@ -56,7 +56,7 @@ export function ChronicleTab() {
   const [minor, setMinor] = useState(false);
   const [mode, setMode] = useState<'news' | 'history'>('news');
   const [limit, setLimit] = useState(80);
-  const evs = sim.s.events.filter((e) => e.cat !== 'history' && !e.secret && (minor ? e.importance >= 1 : e.importance >= 2) && (cat === 'all' || e.cat === cat) && e.type !== 'season');
+  const evs = sim.s.events.filter((e) => (e.cat !== 'history' || e.type === 'chronicle_begins') && !e.secret && (minor ? e.importance >= 1 : e.importance >= 2) && (cat === 'all' || e.cat === cat) && e.type !== 'season');
   const shown = evs.slice(-limit).reverse();
   const byDay = new Map<number, typeof shown>();
   for (const e of shown) { const arr = byDay.get(e.day) ?? []; arr.push(e); byDay.set(e.day, arr); }
@@ -197,8 +197,9 @@ export function BuildTab() {
       <div className="tool-row">
         <button className={'tool' + (tool.kind === 'inspect' ? ' on' : '')} onClick={() => setTool({ kind: 'inspect' })}>🔍<span>Inspect</span></button>
         <button className={'tool' + (tool.kind === 'demolish' ? ' on' : '')} onClick={() => setTool({ kind: 'demolish' })}>🧨<span>Demolish</span></button>
-        <button className={'tool' + (tool.kind === 'settle' ? ' on' : '')} onClick={() => setTool({ kind: 'settle' })}>🚩<span>New hamlet</span></button>
+        <button className={'tool' + (tool.kind === 'settle' ? ' on' : '')} onClick={() => setTool({ kind: 'settle', name: '' })}>🚩<span>New hamlet</span></button>
       </div>
+      {tool.kind === 'settle' && <div className="exp-form"><input placeholder="Name your hamlet (optional)" value={tool.name} onChange={(e) => setTool({ kind: 'settle', name: e.target.value })} /></div>}
       <Section title="Raise a building">
         <div className="grid-tools">{PLACEABLE.map(([k, icon]) => <button key={k} className={'tool' + (tool.kind === 'place' && tool.building === k ? ' on' : '')} onClick={() => setTool({ kind: 'place', building: k })}>{icon}<span>{BUILDING_LABEL[k as keyof typeof BUILDING_LABEL]}</span><small>{BUILDING_FOOTPRINT[k as keyof typeof BUILDING_FOOTPRINT].join('×')}</small></button>)}</div>
         <p className="note dim">New homes attract newcomers and young couples. An empty shop, smithy or bakery invites an ambitious villager to open one.</p>
@@ -257,7 +258,7 @@ export function LabTab() {
   const [seed, setSeed] = useState(String(Math.floor(Math.random() * 99999)));
   const [replay, setReplay] = useState<string>('');
   const refresh = () => listWorlds().then(setSaves);
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { refresh(); prepareDownloads(); }, []);
   const snapshot = async (kind: 'save' | 'snapshot') => {
     const st = sim.snapshot();
     const id = `${kind}-${Date.now()}`;
@@ -294,7 +295,8 @@ export function LabTab() {
         <div className="row-actions">
           <button className="btn" onClick={() => snapshot('save')}>💾 Save world</button>
           <button className="btn" onClick={() => snapshot('snapshot')}>📸 Snapshot</button>
-          <button className="btn" onClick={() => downloadJSON(`westhaven-${sim.s.timelineName}-${dateLabel(sim.s.minute)}`, sim.snapshot())}>⬇ Export</button>
+          <button className="btn" onClick={async () => { const r = await downloadJSON(`westhaven-${sim.s.timelineName}-${dateLabel(sim.s.minute)}`, sim.snapshot()); toast(r === 'saved' ? 'World exported' : r === 'declined' ? 'Export cancelled' : 'Saving files is not available here — use Copy instead'); }}>⬇ Export</button>
+          <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(sim.snapshot())); toast('World copied — paste it into a .json file to keep it'); } catch { toast('Copying was blocked here; try Export instead'); } }}>📋 Copy</button>
           <label className="btn">⬆ Import<input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && fileIn(e.target.files[0])} /></label>
         </div>
         <div className="saves">
@@ -324,7 +326,7 @@ export function LabTab() {
         {replay && <p className="note">{replay}</p>}
       </Section>
       <Section title="A new world">
-        <div className="exp-form"><input value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} placeholder="seed" /><button className="btn" onClick={() => { if (confirm('Start a new Westhaven with this seed? Unsaved progress will be lost.')) { replaceSim(createWesthaven(Number(seed) || 1)); toast(`A new Westhaven (seed ${seed})`); } }}>🌱 Generate</button></div>
+        <div className="exp-form"><input value={seed} onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))} placeholder="seed" /><button className="btn" onClick={async () => { if (await app.ask('Start a new Westhaven with this seed? Unsaved progress will be lost.', 'Generate')) { replaceSim(createWesthaven(Number(seed) || 1)); toast(`A new Westhaven (seed ${seed})`); } }}>🌱 Generate</button></div>
       </Section>
     </div>
   );

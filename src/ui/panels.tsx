@@ -275,7 +275,7 @@ export function BuildingPanel({ id }: { id: number }) {
       {!b.removed && b.built && (
         <div className="row-actions">
           <button className="btn" onClick={() => { const ev = sim.intervene('fire', { buildingId: b.id }); if (ev) app.toast('Lightning strikes!'); }}>⚡ Lightning</button>
-          {b.kind !== 'well' && <button className="btn danger" onClick={() => { if (confirm(`Demolish ${b.name}?`)) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}>🧨 Demolish</button>}
+          {b.kind !== 'well' && <button className="btn danger" onClick={async () => { if (await app.ask(`Demolish ${b.name}? Anyone living or working here loses it.`, 'Demolish')) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}>🧨 Demolish</button>}
         </div>
       )}
       {events.length > 0 && <Section title="History here">{events.map((e) => <EventLine key={e.id} e={e} />)}</Section>}

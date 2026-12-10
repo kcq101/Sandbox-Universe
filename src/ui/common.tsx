@@ -23,8 +23,9 @@ export interface AppCtx {
   setTool: (t: Tool) => void;
   focusAgent: (id: number, follow?: boolean) => void;
   focusTile: (x: number, y: number) => void;
+  ask: (text: string, ok?: string) => Promise<boolean>;
 }
-export type Tool = { kind: 'inspect' } | { kind: 'place'; building: string } | { kind: 'paint'; tile: string; r: number } | { kind: 'demolish' } | { kind: 'settle' } | { kind: 'fire' };
+export type Tool = { kind: 'inspect' } | { kind: 'place'; building: string } | { kind: 'paint'; tile: string; r: number } | { kind: 'demolish' } | { kind: 'settle'; name: string } | { kind: 'fire' };
 
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);

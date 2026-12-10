@@ -608,11 +608,15 @@ export class Renderer {
         case 'smoke': ctx.fillStyle = `rgba(235,232,228,${0.35 * k})`; break;
         case 'dark': ctx.fillStyle = `rgba(80,76,72,${0.38 * k})`; break;
         case 'spark': ctx.fillStyle = `rgba(255,190,90,${k})`; break;
-        case 'flame': ctx.fillStyle = `rgba(255,${120 + 100 * k | 0},40,${0.8 * k})`; break;
+        case 'flame': ctx.fillStyle = `rgba(255,${90 + 110 * k | 0},30,${0.85 * k})`; break;
         case 'fly': ctx.fillStyle = `rgba(220,255,140,${Math.max(0, Math.sin(p.life * 3)) * 0.9})`; break;
         default: ctx.fillStyle = p.c ?? '#fff';
       }
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (p.kind === 'flame' ? k : 1), 0, Math.PI * 2); ctx.fill();
+      if (p.kind === 'flame') {
+        const r = p.size * (0.4 + k * 0.6);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y - r * 2.4); ctx.quadraticCurveTo(p.x + r, p.y - r * 0.6, p.x, p.y + r * 0.6); ctx.quadraticCurveTo(p.x - r, p.y - r * 0.6, p.x, p.y - r * 2.4); ctx.fill();
+        ctx.fillStyle = `rgba(255,240,170,${0.7 * k})`; ctx.beginPath(); ctx.ellipse(p.x, p.y - r * 0.2, r * 0.35, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+      } else { ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); }
     }
     if (additive) ctx.globalCompositeOperation = 'source-over';
   }

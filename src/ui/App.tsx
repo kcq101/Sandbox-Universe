@@ -39,6 +39,9 @@ export function App() {
   const [welcome, setWelcome] = useState(!params.get('nowelcome') && !safeLS.get('su-welcomed'));
   const [expanded, setExpanded] = useState(false);
   const toolRef = useRef(tool); toolRef.current = tool;
+  const [dialog, setDialog] = useState<{ text: string; ok: string; resolve: (v: boolean) => void } | null>(null);
+  const ask = useCallback((text: string, ok = 'OK') => new Promise<boolean>((resolve) => setDialog({ text, ok, resolve })), []);
+  const askRef = useRef(ask); askRef.current = ask;
   const toastId = useRef(1);
 
   const setSpeed = (i: number) => { speedRef.current = i; setSpeedState(i); };
@@ -165,7 +168,7 @@ export function App() {
         return;
       }
       if (t.kind === 'demolish') {
-        if (p.building >= 0) { const b = sim.building(p.building)!; if (confirm(`Demolish ${b.name}?`)) { sim.intervene('demolish', { buildingId: b.id }); toast(`${b.name} is gone`); } }
+        if (p.building >= 0) { const b = sim.building(p.building)!; askRef.current(`Demolish ${b.name}?`, 'Demolish').then((ok) => { if (ok) { sim.intervene('demolish', { buildingId: b.id }); toast(`${b.name} is gone`); } }); }
         return;
       }
       if (t.kind === 'fire') {
@@ -173,8 +176,7 @@ export function App() {
         return;
       }
       if (t.kind === 'settle') {
-        const name = prompt('Name the new hamlet', '') ?? '';
-        const ev = sim.intervene('found_settlement', { x: p.tile[0], y: p.tile[1], name });
+        const ev = sim.intervene('found_settlement', { x: p.tile[0], y: p.tile[1], name: t.name });
         if (ev) { toast(ev.text); setTool({ kind: 'inspect' }); }
       }
     };
@@ -234,7 +236,7 @@ export function App() {
   useEffect(() => { if (rRef.current && tool.kind !== 'place') rRef.current.ghost = null; if (rRef.current && tool.kind !== 'paint') rRef.current.brush = null; }, [tool]);
 
   const sim = simRef.current;
-  const ctx: AppCtx | null = useMemo(() => (sim && rRef.current ? { sim, renderer: rRef.current, tick, view, setView, tab, setTab, toast, replaceSim, tool, setTool, focusAgent, focusTile } : null), [sim, tick, view, setView, tab, toast, replaceSim, tool, focusAgent, focusTile]);
+  const ctx: AppCtx | null = useMemo(() => (sim && rRef.current ? { sim, renderer: rRef.current, tick, view, setView, tab, setTab, toast, replaceSim, tool, setTool, focusAgent, focusTile, ask } : null), [sim, tick, view, setView, tab, toast, replaceSim, tool, focusAgent, focusTile, ask]);
   const sheetOpen = !!(view || tab);
   const following = rRef.current?.follow && view?.type === 'agent' ? sim?.agent(view.id) : undefined;
 
@@ -246,7 +248,7 @@ export function App() {
         <Ctx.Provider value={ctx}>
           <div className="hud">
             <div className="hud-card date" data-testid="clock">
-              <div className="place">{SEASON_ICON[seasonOf(sim.day)]} {sim.s.village.name} <span className="clock">{clockLabel(sim.s.minute)}</span>{sim.s.timelineName !== 'Prime' ? <span className="timeline"> · {sim.s.timelineName}</span> : null}</div>
+              <div className="place">{SEASON_ICON[seasonOf(sim.day)]} <span className="vname">{sim.s.village.name}</span> <span className="clock">{clockLabel(sim.s.minute)}</span>{sim.s.timelineName !== 'Prime' ? <span className="timeline"> · {sim.s.timelineName}</span> : null}</div>
               <div className="when"><b>{dateLabel(sim.s.minute)}</b> <span title={sim.s.world.weather}>{WEATHER_ICON[sim.s.world.weather]} {Math.round(sim.s.world.temperature)}°</span></div>
             </div>
             <div className="hud-card speeds" role="group" aria-label="Simulation speed">
@@ -254,7 +256,7 @@ export function App() {
             </div>
           </div>
           {following && <div className="follow-chip">👁 Following {following.first} <button onClick={() => { rRef.current!.follow = false; setTick((t) => t + 1); }}>✕</button></div>}
-          {tool.kind !== 'inspect' && <div className="tool-chip">{tool.kind === 'place' ? `Tap the map to raise a ${tool.building}` : tool.kind === 'paint' ? `Drag to paint ${tool.tile} · two fingers to pan` : tool.kind === 'demolish' ? 'Tap a building to demolish it' : tool.kind === 'fire' ? 'Tap a building to strike it' : 'Tap open land to found a hamlet'} <button onClick={() => setTool({ kind: 'inspect' })}>Done</button></div>}
+          {tool.kind !== 'inspect' && <div className="tool-chip">{tool.kind === 'place' ? `Tap the map to raise a ${tool.building}` : tool.kind === 'paint' ? `Drag to paint ${tool.tile} · two fingers to pan` : tool.kind === 'demolish' ? 'Tap a building to demolish it' : tool.kind === 'fire' ? 'Tap a building to strike it' : `Tap open land to found ${tool.kind === 'settle' && tool.name ? tool.name : 'a hamlet'}`} <button onClick={() => setTool({ kind: 'inspect' })}>Done</button></div>}
           <div className="toasts">{toasts.map((t) => <button key={t.id} className="toast" onClick={() => t.ev !== undefined && setView({ type: 'event', id: t.ev })}>{t.text}</button>)}</div>
           <aside className={'sheet' + (sheetOpen ? ' open' : '') + (expanded ? ' expanded' : '')} data-testid="sheet">
             <div className="sheet-bar">
@@ -277,6 +279,17 @@ export function App() {
           <nav className="dock" aria-label="Main">
             {TABS.map((t) => <button key={t.key} data-testid={`tab-${t.key}`} className={tab === t.key && !view ? 'on' : ''} onClick={() => { setViewState(null); if (rRef.current) { rRef.current.sel = { agent: -1, building: -1 }; rRef.current.follow = false; } setTab(tab === t.key && !view ? null : t.key); if (t.key !== 'build' && t.key !== 'influence') setTool({ kind: 'inspect' }); }}><span className="ic">{t.icon}</span><span className="lb">{t.label}</span></button>)}
           </nav>
+          {dialog && (
+            <div className="welcome" role="dialog" aria-modal="true">
+              <div className="card dialog">
+                <p>{dialog.text}</p>
+                <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
+                  <button className="btn" onClick={() => { dialog.resolve(false); setDialog(null); }}>Cancel</button>
+                  <button className="btn primary" onClick={() => { dialog.resolve(true); setDialog(null); }}>{dialog.ok}</button>
+                </div>
+              </div>
+            </div>
+          )}
           {welcome && (
             <div className="welcome" data-testid="welcome">
               <div className="card">
