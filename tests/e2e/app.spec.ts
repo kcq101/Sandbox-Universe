@@ -77,7 +77,7 @@ test('tap a villager on the map opens their dossier', async ({ page }) => {
 test('chronicle reports events and opens an investigation', async ({ page }) => {
   await open(page, '&speed=0&days=6');
   await clickTab(page, 'chronicle');
-  await expect(page.getByText('The Westhaven Chronicle')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The Westhaven Chronicle' })).toBeVisible();
   await page.locator('.lead').click();
   await expect(page.getByText('Competing accounts')).toBeVisible();
   await page.click('.sheet-bar .back');
