@@ -16,10 +16,10 @@ export const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t
 export const shade = (c: RGB, k: number): RGB => (k < 1 ? [c[0] * k, c[1] * k, c[2] * k] : mix(c, [255, 255, 255], k - 1));
 
 // season index: 0 spring 1 summer 2 autumn 3 winter
-export const GRASS: RGB[] = [hex('#86b552'), hex('#79a646'), hex('#a3a14f'), hex('#a7ae98')];
-export const GRASS2: RGB[] = [hex('#9cc560'), hex('#8db553'), hex('#b8a957'), hex('#c3c9b8')];
-export const MEADOW: RGB[] = [hex('#93bd5e'), hex('#8aaf52'), hex('#b39a52'), hex('#b5bba6')];
-export const FOREST_FLOOR: RGB[] = [hex('#5f8b3f'), hex('#557f38'), hex('#7f7238'), hex('#8f9483')];
+export const GRASS: RGB[] = [hex('#86b552'), hex('#79a646'), hex('#a3a14f'), hex('#dce3e2')];
+export const GRASS2: RGB[] = [hex('#9cc560'), hex('#8db553'), hex('#b8a957'), hex('#e8edee')];
+export const MEADOW: RGB[] = [hex('#93bd5e'), hex('#8aaf52'), hex('#b39a52'), hex('#d6ddda')];
+export const FOREST_FLOOR: RGB[] = [hex('#5f8b3f'), hex('#557f38'), hex('#7f7238'), hex('#c2cac6')];
 export const SNOW: RGB = hex('#eef2f5');
 export const SAND: RGB = hex('#e3cf98');
 export const WATER: RGB = hex('#4f8fb0');

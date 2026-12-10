@@ -11,13 +11,13 @@ Last run: 19/19 unit, 24/24 end-to-end.
 
 ## Visual QA performed
 
-Screenshots inspected at 390×844 (phone, DPR 2), 900–1280 wide desktop, and inside the artifact viewer: whole-map diorama, village close-up, lake shoreline, night lighting, all four seasons, rain/snow, fire with neighbours responding, construction scaffolding, every tab and panel. Issues found and fixed: checkerboard grass grid, staircase shoreline, scalloped water/overlapping deep-water circles, clipped clock on narrow phones, round "ball" flames, stale "Vacant House" names, empty first Chronicle.
+Screenshots inspected at 390×844 (phone, DPR 2), 900–1280 wide desktop, and inside the artifact viewer: whole-map diorama, village close-up, lake shoreline, night lighting, all four seasons, rain/snow, fire with neighbours responding, construction scaffolding, every tab and panel. Issues found and fixed: checkerboard grass grid, staircase shoreline, scalloped water/overlapping deep-water circles, clipped clock on narrow phones, round "ball" flames, stale "Vacant House" names, empty first Chronicle. Graphics polish pass (10 Dec): villagers hard to read at phone size, flat buildings with no ground contact, grey blob "rocks", overlapping speech bubbles, blotchy winter ground and striped winter roads, all re-checked on phone screenshots after fixing.
 
 ## Performance
 
 Measured in headless Chrome with software rasterisation (a pessimistic proxy for a phone GPU):
 
-- Desktop 1280×800: 60 fps median at normal and far zoom (after moving sky/vignette to CSS and adding the far-zoom terrain mip).
+- Desktop 1280×800: 60 fps median at normal and far zoom (after moving sky/vignette to CSS and adding the far-zoom terrain mip). The outlined villagers doubled their drawing cost (3.5 → 7 ms for 50); a per-villager sprite cache brought desktop back from 30 to 60 fps.
 - Phone 390×844 at DPR 2: ~30 fps median; adaptive resolution lowers DPR if it falls under ~26.
 - Simulation: ~45 ms per in-game day for 50 villagers (Node).
 

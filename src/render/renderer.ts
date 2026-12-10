@@ -5,8 +5,8 @@ import { BUSINESS_DEFS, hourOf, seasonOf, ageOf, MIN_PER_DAY } from '../sim/cons
 import { hash01 } from '../sim/rng';
 import { TW, TH, isoX, isoY, unIso, rgb, mix, hex, shade, SLAB, SLAB_TOP, WATER, type RGB } from './palette';
 import { TerrainCache } from './terrain';
-import { renderBuilding, buildingKey, renderTree, type BuildingArt, type TreeArt } from './sprites';
-import { drawPerson, type Pose } from './people';
+import { renderBuilding, buildingKey, renderTree, drawBuildingShadow, type BuildingArt, type TreeArt } from './sprites';
+import { drawPersonFast, beginPeopleFrame, type Pose } from './people';
 
 interface Disp { x: number; y: number; phase: number; moving: boolean }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; kind: 'smoke' | 'dark' | 'spark' | 'flame' | 'leaf' | 'fly' | 'petal'; c?: string }
@@ -78,7 +78,7 @@ export class Renderer {
   pan(dx: number, dy: number) { this.cam.x -= dx / this.cam.zoom; this.cam.y -= dy / this.cam.zoom; this.camTarget = null; this.follow = false; }
   zoomAt(px: number, py: number, factor: number) {
     const [wx, wy] = this.toWorld(px, py);
-    this.cam.zoom = Math.max(0.45, Math.min(3.2, this.cam.zoom * factor));
+    this.cam.zoom = Math.max(0.45, Math.min(2.6, this.cam.zoom * factor));
     const [nx, ny] = this.toWorld(px, py);
     this.cam.x += wx - nx; this.cam.y += wy - ny;
   }
@@ -185,6 +185,20 @@ export class Renderer {
     if (!this.off.has('clouds')) this.drawCloudShadows(sim, view);
     T = this.mark('clouds', T);
     if (this.brush) this.drawBrush();
+    // ground shadows: one layer beneath every object, so nothing is shadowed from above
+    const sunUp = 1 - light.dark / 0.68;
+    const overcast = w.weather === 'rain' || w.weather === 'storm' || w.weather === 'fog' ? 0.3 : w.weather === 'cloudy' || w.weather === 'snow' ? 0.6 : 1;
+    const shadowA = Math.max(0, sunUp) * overcast * 0.3;
+    const sunLen = 0.85 + Math.min(1.1, Math.abs(hour - 12.5) / 5.5);
+    if (shadowA > 0.01 && !this.off.has('shadows')) {
+      for (const b of s.buildings) {
+        if (b.removed) continue;
+        const cx = isoX(b.x + b.w / 2, b.y + b.h / 2), cy = isoY(b.x + b.w / 2, b.y + b.h / 2);
+        if (cx < view.x0 - 200 || cx > view.x1 + 200 || cy < view.y0 - 100 || cy > view.y1 + 200) continue;
+        drawBuildingShadow(ctx, b, sunLen, shadowA);
+      }
+    }
+    T = this.mark('shadows', T);
 
     // ---- depth-sorted objects
     type D = { k: number; f: () => void };
@@ -193,6 +207,7 @@ export class Renderer {
     const minTX = Math.max(0, Math.floor(Math.min(tx0[0], tx2[0])) - 1), maxTX = Math.min(w.w - 1, Math.ceil(Math.max(tx1[0], tx3[0])) + 1);
     const minTY = Math.max(0, Math.floor(Math.min(tx0[1], tx3[1])) - 1), maxTY = Math.min(w.h - 1, Math.ceil(Math.max(tx1[1], tx2[1])) + 2);
     const sway = 0.018 + w.wind * 0.035;
+    const treeShadows: [number, number, number][] = [];
     for (let y = minTY; y <= maxTY; y++) for (let x = minTX; x <= maxTX; x++) {
       const t = w.tiles[y * w.w + x];
       if (!t.tree || t.b >= 0) continue;
@@ -209,9 +224,8 @@ export class Renderer {
       const a = art;
       void phase;
       if (this.cam.zoom < 0.7) { list.push({ k: x + y + 0.2, f: () => ctx.drawImage(a.canvas as CanvasImageSource, sx + jx - a.ax, sy + jy - a.ay, a.w, a.h) }); continue; }
+      treeShadows.push([sx + jx - 8 * sizeB * sunLen, sy + jy + 4 * sizeB * sunLen, sizeB]);
       list.push({ k: x + y + 0.2, f: () => {
-        ctx.fillStyle = 'rgba(25,45,20,0.25)';
-        ctx.beginPath(); ctx.ellipse(sx + jx + 4, sy + jy + 1, 14 * sizeB, 5.5 * sizeB, 0, 0, Math.PI * 2); ctx.fill();
         ctx.save(); ctx.translate(sx + jx, sy + jy); ctx.rotate(Math.sin(this.t * 1.4 + phase) * sway * (season === 3 ? 0.4 : 1));
         ctx.drawImage(a.canvas as CanvasImageSource, -a.ax, -a.ay, a.w, a.h);
         ctx.restore();
@@ -240,6 +254,7 @@ export class Renderer {
       list.push({ k: lx + ly + 0.3, f: () => this.drawLamp(sx, sy, light.dark) });
     }
     const minuteNow = s.minute;
+    beginPeopleFrame();
     for (const a of s.agents) {
       if (!a.alive) { this.disp.delete(a.id); continue; }
       let d = this.disp.get(a.id);
@@ -259,8 +274,14 @@ export class Renderer {
         let facing = a.facing;
         if (pose === 'talk' && a.talkingTo >= 0) { const o = this.disp.get(a.talkingTo); if (o) facing = Math.abs(o.x - dd.x) >= Math.abs(o.y - dd.y) ? (o.x > dd.x ? 0 : 2) : (o.y > dd.y ? 1 : 3); }
         if (pose === 'fish') facing = 0;
-        drawPerson(ctx, a, sx, sy, age, pose, dd.phase, facing, this.t, this.sel.agent === a.id);
+        drawPersonFast(ctx, a, sx, sy, age, pose, dd.phase, facing, this.t, this.sel.agent === a.id, this.cam.zoom * this.dpr);
       } });
+    }
+    if (treeShadows.length) {
+      ctx.fillStyle = `rgba(25,40,18,${(0.18 + shadowA * 0.6).toFixed(3)})`;
+      ctx.beginPath();
+      for (const [tx, ty, sz] of treeShadows) { ctx.moveTo(tx + 16 * sz, ty); ctx.ellipse(tx, ty, 16 * sz, 6.5 * sz, -0.18, 0, Math.PI * 2); }
+      ctx.fill();
     }
     T = this.mark('collect', T);
     list.sort((p, q) => p.k - q.k);
@@ -322,9 +343,10 @@ export class Renderer {
       const t = w.tiles[y * w.w + x];
       if (t.b >= 0 || t.tree || (t.t !== 'grass' && t.t !== 'meadow')) continue;
       if (Math.hypot(x - well.x, y - well.y) > 11) continue;
-      let road = false;
-      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const n = w.tiles[(y + dy) * w.w + x + dx]; if (n && (n.t === 'road' || n.t === 'plaza')) road = true; }
-      if (road && hash01(x, y, 21) < 0.22) this.lamps.push([x, y]);
+      let road: [number, number] | null = null;
+      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const n = w.tiles[(y + dy) * w.w + x + dx]; if (n && (n.t === 'road' || n.t === 'plaza')) road = [dx, dy]; }
+      // post sits at the tile's edge beside the road, not in the middle where villagers stand
+      if (road && hash01(x, y, 21) < 0.22) this.lamps.push([x + road[0] * 0.42 + (road[1] ? 0.3 : 0), y + road[1] * 0.42 + (road[0] ? 0.3 : 0)]);
     }
   }
 
@@ -663,43 +685,92 @@ export class Renderer {
     void season;
   }
 
+  private puff(sx: number, sy: number) {
+    const ctx = this.ctx;
+    ctx.fillStyle = 'rgba(255,253,245,0.92)';
+    ctx.beginPath(); ctx.arc(sx + 5, sy + 2, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6b6a73'; ctx.fillRect(sx + 3, sy + 1.5, 1, 1); ctx.fillRect(sx + 5, sy + 1.5, 1, 1); ctx.fillRect(sx + 7, sy + 1.5, 1, 1);
+  }
+
   private drawBubbles(sim: Sim, minute: number) {
     const ctx = this.ctx;
     const zoomed = this.cam.zoom >= 1.15;
     ctx.font = '600 9px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
     ctx.textBaseline = 'middle';
+    type B = { sx: number; sy: number; text: string; tw: number; by: number; bx: number; name?: string };
+    const list: B[] = [];
+    const tags: { sx: number; sy: number; name: string }[] = [];
     for (const a of sim.s.agents) {
       if (!a.alive || a.inside >= 0) continue;
       const selected = this.sel.agent === a.id;
-      if (!selected && (!a.bubble || minute > a.bubbleUntil)) continue;
+      const talking = !!a.bubble && minute <= a.bubbleUntil;
+      if (!selected && !talking) continue;
       const d = this.disp.get(a.id);
       if (!d) continue;
       const sx = isoX(d.x, d.y), sy = isoY(d.x, d.y) - 30;
-      if (selected) {
-        const name = a.first;
-        const tw = ctx.measureText(name).width + 10;
-        ctx.fillStyle = 'rgba(43,42,51,0.88)';
-        ctx.beginPath(); ctx.roundRect(sx - tw / 2, sy - 7 - (a.bubble && zoomed ? 20 : 0), tw, 13, 6.5); ctx.fill();
-        ctx.fillStyle = '#f5eedb'; ctx.textAlign = 'center';
-        ctx.fillText(name, sx, sy - 0.5 - (a.bubble && zoomed ? 20 : 0));
-      }
-      if (!a.bubble || minute > a.bubbleUntil) continue;
-      if (!zoomed && !selected) {
-        ctx.fillStyle = 'rgba(255,253,245,0.92)';
-        ctx.beginPath(); ctx.arc(sx + 5, sy + 2, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#6b6a73'; ctx.fillRect(sx + 3, sy + 1.5, 1, 1); ctx.fillRect(sx + 5, sy + 1.5, 1, 1); ctx.fillRect(sx + 7, sy + 1.5, 1, 1);
+      if (talking && !zoomed && !selected) {
+        this.puff(sx, sy); // far away: a small "…" puff instead of words
+        if (selected) tags.push({ sx, sy, name: a.first });
         continue;
       }
-      let text = a.bubble;
+      if (!talking) { tags.push({ sx, sy, name: a.first }); continue; }
+      let text = a.bubble!;
       if (text.length > 34) text = text.slice(0, 32) + '…';
       const tw = Math.min(150, ctx.measureText(text).width + 12);
-      const bx = sx - tw / 2, by = sy - 16;
-      ctx.fillStyle = 'rgba(255,253,245,0.95)';
-      ctx.strokeStyle = 'rgba(60,50,40,0.25)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.roundRect(bx, by, tw, 14, 7); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(sx - 3, by + 14); ctx.lineTo(sx, by + 18); ctx.lineTo(sx + 3, by + 14); ctx.fill();
+      list.push({ sx, sy, text, tw, by: sy - 16, bx: sx - tw / 2, name: selected ? a.first : undefined });
+    }
+    // Lay bubbles out front to back: the nearest speaker keeps the spot above their head,
+    // anyone whose bubble would overlap is lifted above it and gets a short leader line.
+    list.sort((p, q) => q.sy - p.sy);
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    const hits = (x: number, y: number, w: number, h: number) => placed.find(r => x < r.x + r.w + 3 && x + w + 3 > r.x && y < r.y + r.h + 2 && y + h + 2 > r.y);
+    // keep bubbles on screen: slide them sideways inside the visible strip, the tail still points at the speaker
+    const half = this.vw / 2 / this.cam.zoom, left = this.cam.x - half + 4, right = this.cam.x + half - 4;
+    const kept: B[] = [];
+    for (const b of list) {
+      if (b.sx < left - 6 || b.sx > right + 6) continue; // speaker is off screen
+      // in a crowd only the two nearest speakers get words; the rest show a quiet "…" puff
+      if (!b.name && kept.filter(k => Math.abs(k.sx - b.sx) < 70 && Math.abs(k.sy - b.sy) < 50).length >= 2) { this.puff(b.sx, b.sy); continue; }
+      const x = Math.max(left, Math.min(right - b.tw, b.sx - b.tw / 2)), hgt = b.name ? 30 : 14;
+      let pushes = 0;
+      for (; pushes < 8; pushes++) {
+        const r = hits(x, b.by - (b.name ? 16 : 0), b.tw, hgt);
+        if (!r) break;
+        b.by = r.y - 16;
+      }
+      // a crowd: a bubble that would have to climb over more than one other shows a quiet "…" puff instead
+      if (pushes > 1 && !b.name) { this.puff(b.sx, b.sy); continue; }
+      b.bx = x;
+      placed.push({ x, y: b.by - (b.name ? 16 : 0), w: b.tw, h: hgt });
+      kept.push(b);
+    }
+    list.length = 0; list.push(...kept);
+    for (const b of list) {
+      const lift = b.sy - 16 - b.by;
+      if (lift > 3) {
+        ctx.strokeStyle = 'rgba(255,253,245,0.85)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(b.sx, b.by + 14); ctx.lineTo(b.sx, b.sy + 1); ctx.stroke();
+      }
+    }
+    for (const b of list.slice().reverse()) {
+      const bx = b.bx, by = b.by;
+      ctx.fillStyle = 'rgba(255,253,245,0.96)';
+      ctx.strokeStyle = 'rgba(60,50,40,0.28)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.roundRect(bx, by, b.tw, 14, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,253,245,0.96)';
+      const tx = Math.max(bx + 7, Math.min(bx + b.tw - 7, b.sx));
+      ctx.beginPath(); ctx.moveTo(tx - 3, by + 13.5); ctx.lineTo(tx, by + 18); ctx.lineTo(tx + 3, by + 13.5); ctx.fill();
       ctx.fillStyle = '#2b2a33'; ctx.textAlign = 'center';
-      ctx.fillText(text, sx, by + 7.5, tw - 6);
+      ctx.fillText(b.text, bx + b.tw / 2, by + 7.5, b.tw - 6);
+      if (b.name) tags.push({ sx: bx + b.tw / 2, sy: by - 9, name: b.name });
+    }
+    for (const t of tags) {
+      const tw = ctx.measureText(t.name).width + 10;
+      const ty = t.sy;
+      ctx.fillStyle = 'rgba(43,42,51,0.88)';
+      ctx.beginPath(); ctx.roundRect(t.sx - tw / 2, ty - 7, tw, 13, 6.5); ctx.fill();
+      ctx.fillStyle = '#f5eedb'; ctx.textAlign = 'center';
+      ctx.fillText(t.name, t.sx, ty - 0.5);
     }
     ctx.textAlign = 'start';
   }

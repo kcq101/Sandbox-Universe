@@ -34,6 +34,56 @@ function cylinder(ctx: Ctx, x: number, y: number, r: number, z0: number, z1: num
   ctx.fillStyle = rgb(shade(col, 1.1)); ctx.beginPath(); ctx.ellipse(cx, cy1, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 }
 
+/** A soft light-to-dark gradient over a roof plane: brighter at the ridge, deeper at the eave. */
+function sheen(ctx: Ctx, e0: V3, e1: V3, r1: V3, r0: V3) {
+  const [ax, ay] = P((e0[0] + e1[0]) / 2, (e0[1] + e1[1]) / 2, e0[2]);
+  const [bx, by] = P((r0[0] + r1[0]) / 2, (r0[1] + r1[1]) / 2, r0[2]);
+  const g = ctx.createLinearGradient(ax, ay, bx, by);
+  g.addColorStop(0, 'rgba(30,15,5,0.16)'); g.addColorStop(0.55, 'rgba(255,240,220,0)'); g.addColorStop(1, 'rgba(255,240,220,0.14)');
+  ctx.beginPath();
+  [e0, e1, r1, r0].forEach((p, i) => { const [sx, sy] = P(p[0], p[1], p[2]); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
+  ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+}
+
+function hull(pts: [number, number][]): [number, number][] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], up: [number, number][] = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+
+/** Ground shadow cast by a building, drawn in a layer beneath all objects. Sun from the upper right; `k` stretches it at dawn and dusk. */
+export function drawBuildingShadow(ctx: Ctx, b: Building, k: number, alpha: number) {
+  if (b.removed || alpha <= 0.01) return;
+  let x0 = b.x - 0.44, y0 = b.y - 0.44, x1 = b.x + b.w - 0.56, y1 = b.y + b.h - 0.56;
+  let hgt = b.kind === 'hall' ? 95 : b.kind === 'tavern' || b.style.floors === 2 ? 72 : 50;
+  switch (b.kind) {
+    case 'well': x0 += 0.12; x1 -= 0.12; y0 += 0.12; y1 -= 0.12; hgt = 40; break;
+    case 'market': hgt = 28; break;
+    case 'dock': return;
+    case 'mill': x0 += 0.45; x1 -= 0.45; y0 += 0.45; y1 -= 0.45; hgt = 130; break;
+    case 'mine': hgt = 26; break;
+    case 'lumber': case 'quarry': x1 = x0 + (x1 - x0) * 0.6; y1 = y0 + (y1 - y0) * 0.65; hgt = 40; break;
+  }
+  if (!b.built) hgt *= Math.max(0.2, constructionProgress(b));
+  const L = (hgt / 34) * k;
+  const shift = [-0.16 * L, L];
+  const corners: [number, number][] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const pts: [number, number][] = [];
+  for (const [x, y] of corners) { pts.push(P(x, y, 0)); pts.push(P(x + shift[0], y + shift[1], 0)); }
+  const h = hull(pts);
+  const cx = h.reduce((t, p) => t + p[0], 0) / h.length, cy = h.reduce((t, p) => t + p[1], 0) / h.length;
+  for (const [grow, a] of [[1.05, 0.45], [1, 0.6]] as const) {
+    ctx.beginPath();
+    h.forEach(([x, y], i) => { const px = cx + (x - cx) * grow, py = cy + (y - cy) * grow; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    ctx.closePath();
+    ctx.fillStyle = `rgba(28,36,22,${(alpha * a).toFixed(3)})`;
+    ctx.fill();
+  }
+}
+
 export interface BuildingArt {
   canvas: HTMLCanvasElement | OffscreenCanvas;
   ox: number; oy: number; w: number; h: number;
@@ -80,13 +130,7 @@ interface Box { X0: number; Y0: number; X1: number; Y1: number; H: number }
 
 function drawBuilding(ctx: Ctx, b: Building, season: number, art: BuildingArt, bx: Box) {
   const r = (k: number) => hash01(b.style.seed, k, 3);
-  // ground shadow
   const { X0, Y0, X1, Y1 } = bx;
-  ctx.fillStyle = 'rgba(30,40,20,0.22)';
-  ctx.beginPath();
-  const sh: V3[] = [[X0 + 0.25, Y0 + 0.1, 0], [X1 + 0.45, Y0 + 0.1, 0], [X1 + 0.45, Y1 + 0.35, 0], [X0 + 0.25, Y1 + 0.35, 0]];
-  sh.forEach((p, i) => { const [sx, sy] = P(...p); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
-  ctx.fill();
   if (!b.built) return drawConstruction(ctx, b, bx);
   switch (b.kind) {
     case 'well': return drawWell(ctx, b, season);
@@ -138,6 +182,20 @@ function drawBuilding(ctx: Ctx, b: Building, season: number, art: BuildingArt, b
       line(ctx, [x1, y1, z], [x1, y0, z], rgb(shade(wall, 0.78), 0.45), 0.8);
     }
   }
+  // light & shade: soft shadow under the eaves, ambient occlusion at the foot, a sunlit corner
+  for (const [a, h] of [[0.09, 10], [0.1, 4.5]] as const) {
+    poly(ctx, [[x0, y1, H - h], [x1, y1, H - h], [x1, y1, H], [x0, y1, H]], `rgba(40,25,10,${a})`);
+    poly(ctx, [[x1, y1, H - h], [x1, y0, H - h], [x1, y0, H], [x1, y1, H]], `rgba(40,25,10,${a * 0.8})`);
+  }
+  poly(ctx, [[x0, y1, 3], [x1, y1, 3], [x1, y1, 7.5], [x0, y1, 7.5]], 'rgba(40,25,10,0.1)');
+  poly(ctx, [[x1, y1, 3], [x1, y0, 3], [x1, y0, 7.5], [x1, y1, 7.5]], 'rgba(40,25,10,0.07)');
+  line(ctx, [x1, y1, 3.5], [x1, y1, H - 1], 'rgba(255,248,230,0.5)', 1.1);
+  // window dressing varies from house to house
+  const ws: WinStyle = {
+    frame: stone ? rgb(TIMBER) : '#f3ead6',
+    shutter: !stone && r(12) < 0.55 ? rgb(shade(CLOTH[Math.floor(r(14) * CLOTH.length)], 0.78)) : null,
+    flowers: !stone && r(13) < 0.5 ? ['#e05a6a', '#f2cf4a', '#f4f1e6', '#9b6bd0'][Math.floor(r(15) * 4)] : null,
+  };
   // windows and door
   const doorLeft = b.door.y === b.y + b.h, doorRight = b.door.x === b.x + b.w;
   const floors = b.style.floors === 2 || b.kind === 'hall' ? 2 : 1;
@@ -149,16 +207,16 @@ function drawBuilding(ctx: Ctx, b: Building, season: number, art: BuildingArt, b
     for (let i = 0; i < winL; i++) {
       const cx = x0 + (x1 - x0) * ((i + 0.5) / winL);
       if (f === 0 && doorLeft && Math.abs(cx - b.door.x) < 0.35) continue;
-      window_(ctx, [cx - 0.11, y1, zb], [cx + 0.11, y1, zb], zt - zb, 'L', vacant, art);
+      window_(ctx, [cx - 0.11, y1, zb], [cx + 0.11, y1, zb], zt - zb, 'L', vacant, art, { ...ws, flowers: f === 0 ? ws.flowers : null });
     }
     for (let i = 0; i < winR; i++) {
       const cy = y0 + (y1 - y0) * ((i + 0.5) / winR);
       if (f === 0 && doorRight && Math.abs(cy - b.door.y) < 0.35) continue;
-      window_(ctx, [x1, cy + 0.11, zb], [x1, cy - 0.11, zb], zt - zb, 'R', vacant, art);
+      window_(ctx, [x1, cy + 0.11, zb], [x1, cy - 0.11, zb], zt - zb, 'R', vacant, art, { ...ws, flowers: f === 0 ? ws.flowers : null });
     }
   }
-  if (doorLeft) door(ctx, [b.door.x - 0.13, y1, 3], [b.door.x + 0.13, y1, 3], Math.min(17, H - 6), b, 'L');
-  if (doorRight) door(ctx, [x1, b.door.y + 0.13, 3], [x1, b.door.y - 0.13, 3], Math.min(17, H - 6), b, 'R');
+  if (doorLeft) door(ctx, [b.door.x - 0.13, y1, 3], [b.door.x + 0.13, y1, 3], Math.min(20, H - 5), b, 'L');
+  if (doorRight) door(ctx, [x1, b.door.y + 0.13, 3], [x1, b.door.y - 0.13, 3], Math.min(20, H - 5), b, 'R');
   // trade details on the facade
   if (b.kind === 'store') awning(ctx, x0, y1, x1, H * 0.62, r);
   if (b.kind === 'tavern' || b.kind === 'bakery' || b.kind === 'smithy' || b.kind === 'carpentry' || b.kind === 'store') sign(ctx, b, x1, y1, H);
@@ -177,18 +235,35 @@ function drawBuilding(ctx: Ctx, b: Building, season: number, art: BuildingArt, b
   if (b.kind === 'shop' || vacant) boardSign(ctx, b, x1, y1, H);
 }
 
-function window_(ctx: Ctx, a: V3, b: V3, h: number, side: 'L' | 'R', boarded: boolean, art: BuildingArt) {
-  const frame = rgb(TIMBER);
-  poly(ctx, [a, b, [b[0], b[1], b[2] + h], [a[0], a[1], a[2] + h]], boarded ? rgb(hex('#7d6448')) : side === 'L' ? '#3d4c5c' : '#4b5d70', frame, 1.4);
-  if (boarded) { line(ctx, a, [b[0], b[1], b[2] + h], rgb(hex('#5e4430')), 1.2); return; }
-  // pane cross + glint
+interface WinStyle { frame: string; shutter: string | null; flowers: string | null }
+
+function window_(ctx: Ctx, a: V3, b: V3, h: number, side: 'L' | 'R', boarded: boolean, art: BuildingArt, st?: WinStyle) {
+  const frame = st?.frame ?? rgb(TIMBER);
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  if (st?.shutter && !boarded) {
+    const k = 0.62;
+    poly(ctx, [[a[0] - dx * k, a[1] - dy * k, a[2] - 0.5], [a[0], a[1], a[2] - 0.5], [a[0], a[1], a[2] + h + 0.5], [a[0] - dx * k, a[1] - dy * k, a[2] + h + 0.5]], st.shutter, rgb(TIMBER, 0.8), 0.6);
+    poly(ctx, [[b[0], b[1], b[2] - 0.5], [b[0] + dx * k, b[1] + dy * k, b[2] - 0.5], [b[0] + dx * k, b[1] + dy * k, b[2] + h + 0.5], [b[0], b[1], b[2] + h + 0.5]], st.shutter, rgb(TIMBER, 0.8), 0.6);
+  }
+  poly(ctx, [a, b, [b[0], b[1], b[2] + h], [a[0], a[1], a[2] + h]], boarded ? rgb(hex('#7d6448')) : side === 'L' ? '#34465a' : '#40566d', frame, 1.8);
+  if (boarded) { line(ctx, a, [b[0], b[1], b[2] + h], rgb(hex('#5e4430')), 1.2); line(ctx, [a[0], a[1], a[2] + h * 0.6], [b[0], b[1], b[2] + h * 0.2], rgb(hex('#5e4430')), 1.2); return; }
+  // sky reflection and pane bars
+  poly(ctx, [[a[0] + dx * 0.15, a[1] + dy * 0.15, a[2] + h * 0.55], [a[0] + dx * 0.55, a[1] + dy * 0.55, a[2] + h], [a[0] + dx * 0.8, a[1] + dy * 0.8, a[2] + h], [a[0] + dx * 0.25, a[1] + dy * 0.25, a[2] + h * 0.3]], 'rgba(200,225,240,0.32)');
   const m: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2]];
-  line(ctx, m, [m[0], m[1], m[2] + h], frame, 0.8);
-  line(ctx, [a[0], a[1], a[2] + h / 2], [b[0], b[1], b[2] + h / 2], frame, 0.8);
-  const [gx, gy] = P(a[0] * 0.7 + b[0] * 0.3, a[1] * 0.7 + b[1] * 0.3, a[2] + h * 0.8);
-  ctx.fillStyle = 'rgba(220,235,245,0.45)'; ctx.fillRect(gx, gy, 2, 1.2);
-  // sill
-  line(ctx, [a[0], a[1], a[2] - 1], [b[0], b[1], b[2] - 1], rgb(hex('#e9dfcb')), 1.5);
+  line(ctx, m, [m[0], m[1], m[2] + h], frame, 0.9);
+  line(ctx, [a[0], a[1], a[2] + h / 2], [b[0], b[1], b[2] + h / 2], frame, 0.9);
+  // sill, and sometimes a flower box
+  line(ctx, [a[0] - dx * 0.1, a[1] - dy * 0.1, a[2] - 1], [b[0] + dx * 0.1, b[1] + dy * 0.1, b[2] - 1], '#efe4cc', 1.8);
+  if (st?.flowers) {
+    const out = side === 'L' ? [0, 0.08] : [0.08, 0];
+    const p0: V3 = [a[0] + out[0], a[1] + out[1], a[2] - 4.5], p1: V3 = [b[0] + out[0], b[1] + out[1], b[2] - 4.5];
+    poly(ctx, [p0, p1, [p1[0], p1[1], p1[2] + 3], [p0[0], p0[1], p0[2] + 3]], '#7a5232');
+    for (let i = 0; i < 4; i++) {
+      const f = (i + 0.5) / 4;
+      const [fx, fy] = P(p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f, p0[2] + 4);
+      ctx.fillStyle = i % 2 ? '#5f8a3a' : st.flowers; ctx.beginPath(); ctx.arc(fx, fy, 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   const c = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2] + h / 2);
   art.windows.push(c);
 }
@@ -241,6 +316,14 @@ function roof(ctx: Ctx, b: Building, bx: Box, col: RGB, season: number, art: Bui
     }
     poly(ctx, front.map((p) => [p[0], p[1], p[2]] as V3), S(col, 0.92), rgb(shade(col, 0.55), 0.5), 1);
     lines([front[0], front[1], front[2], front[3]], col);
+    sheen(ctx, front[0], front[1], front[2], front[3]);
+    const fasc = rgb(shade(col, 0.48));
+    poly(ctx, [[X0 - o, Y1 + o, H], [X1 + o, Y1 + o, H], [X1 + o, Y1 + o, H - 2.6], [X0 - o, Y1 + o, H - 2.6]], fasc);
+    if (hip) poly(ctx, [[X1 + o, Y1 + o, H], [X1 + o, Y0 - o, H], [X1 + o, Y0 - o, H - 2.6], [X1 + o, Y1 + o, H - 2.6]], rgb(shade(col, 0.58)));
+    else {
+      poly(ctx, [[X1 + o, Y1 + o, H], [X1 + o, Ym, H + R], [X1 + o, Ym, H + R - 2.6], [X1 + o, Y1 + o, H - 2.6]], rgb(shade(col, 0.58)));
+      poly(ctx, [[X1 + o, Y0 - o, H], [X1 + o, Ym, H + R], [X1 + o, Ym, H + R - 2.6], [X1 + o, Y0 - o, H - 2.6]], rgb(shade(col, 0.58)));
+    }
     line(ctx, [X0 - o + d, Ym, H + R], [X1 + o - d, Ym, H + R], rgb(shade(col, 0.6)), thatch ? 3 : 2);
     if (!hip) { line(ctx, [X1 + o, Y1 + o, H], [X1 + o, Ym, H + R], rgb(shade(col, 0.6)), 1.6); line(ctx, [X1 + o, Y0 - o, H], [X1 + o, Ym, H + R], rgb(shade(col, 0.6)), 1.2); }
     if (snowy) poly(ctx, [[X0 - o + d, Ym - 0.05, H + R + 1], [X1 + o - d, Ym - 0.05, H + R + 1], [X1 + o - d * 0.8, Ym + 0.25, H + R - 4], [X0 - o + d * 0.8, Ym + 0.25, H + R - 4]], rgb(SNOW));
@@ -259,6 +342,13 @@ function roof(ctx: Ctx, b: Building, bx: Box, col: RGB, season: number, art: Bui
     }
     poly(ctx, right, S(col, 1.04), rgb(shade(col, 0.55), 0.5), 1);
     lines([right[0], right[1], right[2], right[3]], col);
+    sheen(ctx, right[0], right[1], right[2], right[3]);
+    poly(ctx, [[X1 + o, Y1 + o, H], [X1 + o, Y0 - o, H], [X1 + o, Y0 - o, H - 2.6], [X1 + o, Y1 + o, H - 2.6]], rgb(shade(col, 0.58)));
+    if (hip) poly(ctx, [[X0 - o, Y1 + o, H], [X1 + o, Y1 + o, H], [X1 + o, Y1 + o, H - 2.6], [X0 - o, Y1 + o, H - 2.6]], rgb(shade(col, 0.48)));
+    else {
+      poly(ctx, [[X0 - o, Y1 + o, H], [Xm, Y1 + o, H + R], [Xm, Y1 + o, H + R - 2.6], [X0 - o, Y1 + o, H - 2.6]], rgb(shade(col, 0.48)));
+      poly(ctx, [[Xm, Y1 + o, H + R], [X1 + o, Y1 + o, H], [X1 + o, Y1 + o, H - 2.6], [Xm, Y1 + o, H + R - 2.6]], rgb(shade(col, 0.48)));
+    }
     line(ctx, [Xm, Y0 - o + d, H + R], [Xm, Y1 + o - d, H + R], rgb(shade(col, 0.6)), thatch ? 3 : 2);
     if (!hip) line(ctx, [X0 - o, Y1 + o, H], [Xm, Y1 + o, H + R], rgb(shade(col, 0.6)), 1.6);
     if (snowy) poly(ctx, [[Xm - 0.05, Y0 - o + d, H + R + 1], [Xm - 0.05, Y1 + o - d, H + R + 1], [Xm + 0.25, Y1 + o - d * 0.8, H + R - 4], [Xm + 0.25, Y0 - o + d * 0.8, H + R - 4]], rgb(SNOW));

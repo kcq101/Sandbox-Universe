@@ -17,6 +17,67 @@ function smooth(x: number, y: number, scale: number): number {
   return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
 }
 
+/** A low-poly rock: a ring of side facets lit from the upper right, a lit crown, and a soft outline. */
+function boulder(ctx: CanvasRenderingContext2D, px: number, py: number, sz: number, seed: number, base: RGB, ore: boolean, snow: boolean) {
+  const k = 7;
+  const h = sz * (0.55 + hash01(seed, 1) * 0.3);
+  const ang: number[] = [], bp: [number, number][] = [], cp: [number, number][] = [];
+  const ox = (hash01(seed, 3) - 0.6) * sz * 0.25;
+  for (let i = 0; i < k; i++) {
+    const a = (i / k) * Math.PI * 2 + (hash01(seed, i + 2) - 0.5) * 0.6;
+    const rr = sz * (0.82 + hash01(seed, i + 20) * 0.3);
+    ang.push(a);
+    bp.push([px + Math.cos(a) * rr, py + Math.sin(a) * rr * 0.55]);
+    const cr = rr * (0.5 + hash01(seed, i + 30) * 0.18);
+    cp.push([px + ox + Math.cos(a) * cr, py - h + Math.sin(a) * cr * 0.55 - hash01(seed, i + 60) * h * 0.18]);
+  }
+  // contact shadow
+  ctx.fillStyle = 'rgba(25,30,20,0.22)';
+  ctx.beginPath(); ctx.ellipse(px - sz * 0.15, py + 1, sz * 1.15, sz * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+  // silhouette outline first, slightly fat, so facets sit inside it
+  const sil = hull2([...bp, ...cp]);
+  ctx.beginPath(); sil.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+  ctx.strokeStyle = 'rgba(42,38,34,0.7)'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.fillStyle = rgb(shade(base, 0.7)); ctx.fill();
+  // front-facing side facets, back to front
+  const faces: [number, number][] = [];
+  for (let i = 0; i < k; i++) {
+    const j = (i + 1) % k;
+    let mid = (ang[i] + ang[j] + (j === 0 ? Math.PI * 2 : 0)) / 2;
+    if (Math.sin(mid) > -0.15) faces.push([i, mid]);
+  }
+  faces.sort((a, b) => Math.sin(a[1]) - Math.sin(b[1]));
+  for (const [i, mid] of faces) {
+    const j = (i + 1) % k;
+    const lit = Math.max(0, Math.cos(mid + 0.5));
+    ctx.fillStyle = rgb(shade(base, 0.64 + lit * 0.34 + hash01(seed, i + 90) * 0.05));
+    ctx.beginPath(); ctx.moveTo(...bp[i]); ctx.lineTo(...bp[j]); ctx.lineTo(...cp[j]); ctx.lineTo(...cp[i]); ctx.closePath(); ctx.fill();
+  }
+  // crown
+  ctx.beginPath(); cp.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+  ctx.fillStyle = rgb(snow ? mix(base, SNOW, 0.85) : shade(base, 1.12)); ctx.fill();
+  // sunlit rim along the crown's upper-right edges
+  ctx.strokeStyle = rgb(snow ? SNOW : shade(base, 1.3), 0.8); ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let i = 0; i < k; i++) { const j = (i + 1) % k; const m = (ang[i] + ang[j] + (j === 0 ? Math.PI * 2 : 0)) / 2; if (Math.sin(m) < 0 && Math.cos(m) > -0.3) { ctx.moveTo(...cp[i]); ctx.lineTo(...cp[j]); } }
+  ctx.stroke();
+  if (ore) {
+    ctx.strokeStyle = '#b4622f'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(px - sz * 0.6, py - h * 0.15); ctx.lineTo(px - sz * 0.1, py - h * 0.5); ctx.lineTo(px + sz * 0.35, py - h * 0.25); ctx.stroke();
+    ctx.fillStyle = '#f0a85a';
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(px + (hash01(seed, i + 40) - 0.5) * sz * 1.1, py - h * (0.15 + hash01(seed, i + 50) * 0.55), 1.1, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+
+function hull2(p: [number, number][]): [number, number][] {
+  const s = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], up: [number, number][] = [];
+  for (const q of s) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of s.reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+
 const isWater = (t?: Tile) => !!t && (t.t === 'water' || t.t === 'deep');
 const isWay = (t?: Tile) => !!t && (t.t === 'road' || t.t === 'path' || t.t === 'plaza' || t.t === 'bridge');
 
@@ -124,7 +185,7 @@ export class TerrainCache {
     for (const [x, y, t] of tiles) {
       if (t.t === 'meadow') this.ellipse(ctx, x, y, 1.3, rgb(MEADOW[S], 0.65));
       else if (t.t === 'forest') this.ellipse(ctx, x, y, 1.3, rgb(FOREST_FLOOR[S], 0.7));
-      else if (t.t === 'rock' || t.t === 'ore') this.ellipse(ctx, x, y, 1.25, rgb(shade(ROCK, 0.95 + hash01(x, y) * 0.08)));
+      else if (t.t === 'rock' || t.t === 'ore') { this.ellipse(ctx, x, y, 1.5, rgb(mix(GRASS[S], ROCK, 0.45), 0.55)); this.ellipse(ctx, x, y, 1.12, rgb(mix(shade(ROCK, 0.97 + smooth(x, y, 3) * 0.08), DIRT, 0.22))); }
       else if ((t.t === 'grass') && hash01(x, y, 31) < 0.1) {
         const g = ctx.createRadialGradient(isoX(x, y), isoY(x, y), 0, isoX(x, y), isoY(x, y), 60);
         const dark = hash01(x, y, 32) < 0.5;
@@ -232,22 +293,19 @@ export class TerrainCache {
     this.diamond(ctx, cx, cy, 0.98);
     ctx.clip();
     if (t.t === 'grass' || t.t === 'meadow' || t.t === 'forest') {
-      const dark = rgb(shade(t.t === 'forest' ? FOREST_FLOOR[S] : GRASS[S], 0.8), 0.4);
-      const light = rgb(shade(GRASS2[S], 1.1), 0.45);
+      const winter = S === 3;
+      const dark = winter ? 'rgba(128,112,80,0.75)' : rgb(shade(t.t === 'forest' ? FOREST_FLOOR[S] : GRASS[S], 0.8), 0.4);
+      const light = winter ? 'rgba(160,140,96,0.6)' : rgb(shade(GRASS2[S], 1.1), 0.45);
       ctx.lineWidth = 1.1;
-      for (let i = 0; i < 9; i++) {
+      if (winter) {
+        // snow: soft blue-grey drift shadows, and the odd dry grass stalk poking through
+        ctx.fillStyle = 'rgba(150,170,190,0.16)';
+        ctx.beginPath(); ctx.ellipse(cx + (r(80) - 0.5) * TW * 0.5, cy + (r(90) - 0.5) * TH * 0.5, 12 + r(100) * 10, 4 + r(110) * 3, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      for (let i = 0; i < (winter ? 3 : 9); i++) {
         const px = cx + (r(i) - 0.5) * TW * 0.8, py = cy + (r(i + 20) - 0.5) * TH * 0.8;
         ctx.strokeStyle = i % 3 ? dark : light;
         ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + (r(i + 40) - 0.5) * 2, py - 3 - r(i + 60) * 2); ctx.stroke();
-      }
-      if (S === 3) {
-        // snow cover
-        ctx.fillStyle = rgb(SNOW, 0.82);
-        for (let i = 0; i < 5; i++) {
-          ctx.beginPath();
-          ctx.ellipse(cx + (r(i + 80) - 0.5) * TW * 0.7, cy + (r(i + 90) - 0.5) * TH * 0.7, 10 + r(i + 100) * 10, 5 + r(i + 110) * 4, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
       }
 
     } else if (t.t === 'farmland') {
@@ -278,11 +336,14 @@ export class TerrainCache {
       }
       if (S === 3) { ctx.fillStyle = rgb(SNOW, 0.55); ctx.fillRect(cx - TW / 2, cy - TH / 2, TW, TH); }
     } else if (t.t === 'rock' || t.t === 'ore') {
-      ctx.strokeStyle = rgb(shade(ROCK, 0.7), 0.6);
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 4; i++) {
-        const px = cx + (r(i) - 0.5) * TW * 0.7, py = cy + (r(i + 9) - 0.5) * TH * 0.7;
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 6, py + 2); ctx.lineTo(px + 9, py - 1); ctx.stroke();
+      for (let i = 0; i < 14; i++) {
+        const px = cx + (r(i) - 0.5) * TW * 0.85, py = cy + (r(i + 9) - 0.5) * TH * 0.85;
+        ctx.fillStyle = rgb(shade(ROCK, 0.7 + r(i + 30) * 0.5), 0.7);
+        ctx.beginPath(); ctx.ellipse(px, py, 1.4 + r(i + 40) * 1.4, 0.9 + r(i + 50) * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      if (S !== 3) {
+        ctx.strokeStyle = rgb(shade(GRASS[S], 0.85), 0.7); ctx.lineWidth = 1.1;
+        for (let i = 0; i < 4; i++) { const px = cx + (r(i + 70) - 0.5) * TW * 0.8, py = cy + (r(i + 80) - 0.5) * TH * 0.8; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 1, py - 4); ctx.moveTo(px + 1, py); ctx.lineTo(px + 2, py - 3.5); ctx.stroke(); }
       }
       if (S === 3) { ctx.fillStyle = rgb(SNOW, 0.5); ctx.fillRect(cx - TW / 2, cy - TH / 2, TW, TH / 2); }
     } else if (t.t === 'sand') {
@@ -315,7 +376,8 @@ export class TerrainCache {
     }
     const col: RGB = t.t === 'road' ? ROAD : t.t === 'plaza' ? PLAZA : DIRT;
     const s = t.t === 'plaza' ? 1.04 : t.t === 'road' ? 0.7 : 0.52;
-    ctx.fillStyle = rgb(shade(col, 0.96 + hash01(x, y, 5) * 0.06));
+    // winter: packed snow mixed into the base colour (one tone, so overlapping road pieces never show seams)
+    ctx.fillStyle = rgb(mix(shade(col, 0.97 + smooth(x, y, 4) * 0.04), SNOW, S === 3 && t.t !== 'plaza' ? 0.3 : 0));
     this.diamond(ctx, cx, cy, s, 0.6, x * 31 + y * 7);
     ctx.fill();
     if (t.t !== 'plaza') {
@@ -342,7 +404,6 @@ export class TerrainCache {
       ctx.fillStyle = rgb(shade(DIRT, 0.75), 0.6);
       for (let i = 0; i < 5; i++) ctx.fillRect(cx + (r(i) - 0.5) * TW * 0.5, cy + (r(i + 40) - 0.5) * TH * 0.5, 1.6, 1.2);
     }
-    if (S === 3 && t.t !== 'plaza') { ctx.fillStyle = rgb(SNOW, 0.35); ctx.fillRect(cx - TW / 2, cy - TH / 2, TW, TH); }
     ctx.restore();
   }
 
@@ -359,22 +420,13 @@ export class TerrainCache {
       }
     }
     if (t.deco === 2 || t.t === 'rock' || t.t === 'ore') {
-      const n = t.t === 'rock' || t.t === 'ore' ? (t.res > 30 ? 3 : 1) : 1;
+      const big = t.t === 'rock' || t.t === 'ore';
+      const n = big ? (t.res > 30 && r(77) > 0.35 ? 2 : 1) : 1;
       for (let i = 0; i < n; i++) {
-        const px = cx + (r(i + 30) - 0.5) * TW * 0.45, py = cy + (r(i + 40) - 0.5) * TH * 0.4;
-        const sz = t.t === 'rock' || t.t === 'ore' ? 6 + r(i + 50) * 7 : 3 + r(i) * 2;
-        const base = t.t === 'ore' && i === 0 ? mix(ROCK, hex('#a0583a'), 0.35) : ROCK;
-        ctx.fillStyle = rgb(shade(base, 0.72));
-        ctx.beginPath(); ctx.ellipse(px, py, sz, sz * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = rgb(shade(base, 1.0));
-        ctx.beginPath(); ctx.ellipse(px - sz * 0.1, py - sz * 0.35, sz * 0.85, sz * 0.6, 0, Math.PI, Math.PI * 2); ctx.ellipse(px - sz * 0.1, py - sz * 0.35, sz * 0.85, sz * 0.35, 0, 0, Math.PI); ctx.fill();
-        ctx.fillStyle = rgb(shade(base, 1.18), 0.8);
-        ctx.beginPath(); ctx.ellipse(px - sz * 0.3, py - sz * 0.55, sz * 0.35, sz * 0.18, -0.3, 0, Math.PI * 2); ctx.fill();
-        if (t.t === 'ore') {
-          ctx.fillStyle = '#c8743c';
-          for (let k = 0; k < 4; k++) ctx.fillRect(px + (r(k + 60) - 0.5) * sz, py - sz * 0.4 + (r(k + 70) - 0.5) * sz * 0.4, 2, 2);
-        }
-        if (S === 3) { ctx.fillStyle = rgb(SNOW, 0.9); ctx.beginPath(); ctx.ellipse(px - sz * 0.1, py - sz * 0.55, sz * 0.7, sz * 0.25, 0, 0, Math.PI * 2); ctx.fill(); }
+        const px = cx + (r(i + 30) - 0.5) * TW * (i ? 0.6 : 0.3), py = cy + (r(i + 40) - 0.5) * TH * 0.3 + (i ? 5 : 0);
+        const sz = big ? (i ? 4 + r(i + 50) * 2.5 : 8 + r(i + 50) * 5 * Math.min(1, t.res / 60 + 0.4)) : 2.6 + r(i) * 2;
+        const ore = t.t === 'ore' && i === 0;
+        boulder(ctx, px, py, sz, x * 31 + y * 17 + i, ore ? mix(ROCK, hex('#9a5a3c'), 0.3) : shade(ROCK, 0.95 + r(i + 60) * 0.12), ore, S === 3);
       }
     }
     if (t.deco === 4) {
