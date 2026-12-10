@@ -9,6 +9,8 @@ import { createWesthaven } from '../sim/genesis';
 import { Sim } from '../sim/sim';
 import { useApp, Portrait, Spark, EventLine, AgentLink, Section, CatDot, moodWord, agentAge, safeLS, powerPrice } from './common';
 import { Icon, GOOD_GLYPH } from './icons';
+import { PortraitRow, Leaders, Stamp, Trend, WeatherGlass, temperWord, buildingIcon } from './ledger';
+import type { ReactNode } from 'react';
 import { AWAY_MODES, awayMode, type AwayMode } from '../sim/digest';
 import { CAT_COLOR } from '../render/palette';
 import { putWorld, listWorlds, getWorld, deleteWorld, downloadJSON, prepareDownloads, type SaveMeta } from '../store/db';
@@ -111,75 +113,132 @@ export function ChronicleTab({ initial = 'news' }: { initial?: 'news' | 'history
 
 // ------------------------------------------------------------------ Village (World Intelligence)
 
+const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+const say = (n: number) => (n <= 10 ? NUM[n] : String(n));
+
+/** A line in the village ledger: what it is, how it has run over the last weeks, where it stands, and which way it moved this week. */
+function Figure({ label, sub, data, value, delta, invert }: { label: string; sub?: string; data: number[]; value: string; delta: number; invert?: boolean }) {
+  const w = 100, h = 22;
+  let d = '';
+  if (data.length > 1) {
+    const mn = Math.min(...data), mx = Math.max(...data), span = mx - mn || 1;
+    d = data.map((v, i) => `${i ? 'L' : 'M'}${((i / (data.length - 1)) * (w - 4) + 2).toFixed(1)} ${(h - 3 - ((v - mn) / span) * (h - 6)).toFixed(1)}`).join('');
+  }
+  return (
+    <div className="figure">
+      <span className="fg-label">{label}{sub && <small>{sub}</small>}</span>
+      <svg className="fg-line" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden><line x1="0" x2={w} y1={h - 0.5} y2={h - 0.5} />{d && <path d={d} vectorEffect="non-scaling-stroke" />}</svg>
+      <b className="fg-value">{value}</b>
+      <Trend d={Math.abs(delta) < 1e-9 ? 0 : delta} invert={invert} />
+    </div>
+  );
+}
+
 export function VillageTab() {
   const { sim, setView } = useApp();
   const s = sim.s;
   const st = s.village.stats.slice(-56);
   const last = st[st.length - 1];
+  const wk = st[Math.max(0, st.length - 8)];
   const live = s.agents.filter((a) => a.alive);
   const adults = live.filter((a) => agentAge(sim, a) >= 16 && a.occupation !== 'retired');
   const unemployed = adults.filter((a) => a.occupation === 'unemployed').length;
   const elder = sim.agent(s.village.elderId);
   const hh = s.households.filter((h) => h.members.length).sort((a, b) => b.purse - a.purse);
-  const movement = s.orgs.filter((o) => o.dissolvedDay < 0);
+  const allCoin = hh.reduce((t, h) => t + Math.max(0, h.purse), 0) || 1;
+  const topShare = hh.length ? Math.round((Math.max(0, hh[0].purse) / allCoin) * 100) : 0;
+  const movement = s.orgs.filter((o) => o.dissolvedDay < 0 && o.kind !== 'club');
   const m = s.market;
   const prev = m.history[m.history.length - 8];
+  const temper = last ? last.happiness : 50;
+  // what changed this week, said plainly
+  const news: string[] = [];
+  if (last && wk && last !== wk) {
+    const dp = last.pop - wk.pop;
+    if (dp) news.push(`${say(Math.abs(dp))} ${dp > 0 ? 'more' : 'fewer'} ${Math.abs(dp) === 1 ? 'soul' : 'souls'} than a week ago.`);
+    const bp = (last.foodPrice - wk.foodPrice) / (wk.foodPrice || 1);
+    if (Math.abs(bp) >= 0.05) news.push(`Bread is ${bp > 0 ? 'dearer' : 'cheaper'}: ${last.foodPrice.toFixed(1)}c a loaf, ${bp > 0 ? 'up' : 'down'} from ${wk.foodPrice.toFixed(1)}c.`);
+    const de = last.employed - wk.employed;
+    if (de) news.push(`${say(Math.abs(de))} ${de > 0 ? 'more' : 'fewer'} in work than a week ago.`);
+    const dt = (last.treasury - wk.treasury) / (Math.abs(wk.treasury) || 1);
+    if (Math.abs(dt) >= 0.2) news.push(dt > 0 ? `The treasury has grown to ${Math.round(last.treasury)}c.` : `The treasury is shrinking: ${Math.round(last.treasury)}c left.`);
+  }
+  const mood = wk && last && last !== wk ? (last.happiness - wk.happiness > 2 ? ', happier than a week ago' : last.happiness - wk.happiness < -2 ? ', less happy than a week ago' : '') : '';
   return (
     <div className="panel village">
-      <header><h2>{s.village.name} at a glance</h2><div className="sub">{dateLabel(s.minute)} · {s.settlements.length > 1 ? `${s.settlements.length} settlements` : 'one village'}</div></header>
-      <div className="kpis">
-        <div className="kpi"><span>People</span><b>{live.length}</b></div>
-        <div className="kpi"><span>Contentment</span><b>{last ? Math.round(last.happiness) : '—'}</b></div>
-        <div className="kpi"><span>Loaf of bread</span><b>{last ? last.foodPrice.toFixed(1) + 'c' : '—'}</b></div>
-        <div className="kpi"><span>Treasury</span><b>{Math.round(s.village.treasury)}c</b></div>
-        <div className="kpi"><span>Out of work</span><b>{unemployed}/{adults.length}</b></div>
-        <div className="kpi"><span>Inequality</span><b>{last ? last.gini.toFixed(2) : '—'}</b></div>
+      <header><h2>{s.village.name}</h2><div className="sub so-called">The state of the village, {dateLabel(s.minute)}</div></header>
+      <div className="temper">
+        <WeatherGlass v={temper} prev={wk && wk !== last ? wk.happiness : undefined} />
+        <div className="temper-text">
+          <p className="temper-line">{s.village.name} is {temperWord(temper)}{mood}.</p>
+          <ul>{(news.length ? news.slice(0, 3) : ['A quiet week in the valley.']).map((n, i) => <li key={i}>{n}</li>)}</ul>
+        </div>
       </div>
-      <div className="sparks">
-        <Spark data={st.map((x) => x.pop)} label="Population" value={`${live.length}`} color="#4a6688" />
-        <Spark data={st.map((x) => x.happiness)} label="Contentment" value={last ? `${Math.round(last.happiness)}` : ''} color="#687f42" />
-        <Spark data={st.map((x) => x.foodPrice)} label="Bread price" value={last ? `${last.foodPrice.toFixed(1)}c` : ''} color="#b07a2a" />
-        <Spark data={st.map((x) => x.treasury)} label="Treasury" value={`${Math.round(s.village.treasury)}c`} color="#7a5a8a" />
-      </div>
-      <Section title="Leadership">
-        <p className="note">{elder ? <>Elder <AgentLink id={elder.id} /></> : 'No elder sits in the hall.'} · market tax {(s.village.taxRate * 100).toFixed(0)}% · next election {dateLabel(s.village.nextElection * MIN_PER_DAY)}</p>
-        {s.village.candidates.length > 0 && <div className="chips">Standing: {s.village.candidates.map((c) => <AgentLink key={c} id={c} />)}</div>}
-        {movement.map((o) => <div key={o.id} className="org"><b>{o.name}</b> <span className="dim">({o.kind}, {o.members.length} members)</span><div className="dim small">{o.purpose} — led by {sim.agent(o.leaderId)?.first}</div></div>)}
+      <Section title="The village's figures">
+        <div className="figures">
+          <Figure label="Souls" data={st.map((x) => x.pop)} value={`${live.length}`} delta={last && wk ? last.pop - wk.pop : 0} />
+          <Figure label="Contentment" sub="of 100" data={st.map((x) => x.happiness)} value={last ? `${Math.round(last.happiness)}` : '—'} delta={last && wk ? Math.round(last.happiness - wk.happiness) : 0} />
+          <Figure label="A loaf of bread" data={st.map((x) => x.foodPrice)} value={last ? `${last.foodPrice.toFixed(1)}c` : '—'} delta={last && wk && Math.abs(last.foodPrice - wk.foodPrice) >= 0.05 ? last.foodPrice - wk.foodPrice : 0} invert />
+          <Figure label="In work" sub={`of ${adults.length} adults`} data={st.map((x) => x.employed)} value={`${adults.length - unemployed}`} delta={last && wk ? last.employed - wk.employed : 0} />
+          <Figure label="Treasury" data={st.map((x) => x.treasury)} value={`${Math.round(s.village.treasury)}c`} delta={last && wk ? Math.round(last.treasury - wk.treasury) : 0} />
+          <Figure label="Inequality" sub={`richest family holds ${topShare}%`} data={st.map((x) => x.gini)} value={last ? last.gini.toFixed(2) : '—'} delta={last && wk && Math.abs(last.gini - wk.gini) >= 0.01 ? last.gini - wk.gini : 0} invert />
+        </div>
+        <p className="figures-note">Lines show the last {st.length} days. Arrows compare with a week ago, in green when that is good for the village.</p>
       </Section>
-      <Section title="Market stalls" right={<span className="dim small">stock · price · week</span>}>
-        <div className="market">
+      <Section title="The hall">
+        {elder ? <PortraitRow ids={[elder.id]} size={52} sub={() => 'Elder'} /> : <p className="note">No elder sits in the hall.</p>}
+        <Leaders rows={[
+          ['Market tax', `${(s.village.taxRate * 100).toFixed(0)}%`],
+          ['Next election', dateLabel(s.village.nextElection * MIN_PER_DAY)],
+        ]} />
+        {s.village.candidates.length > 0 && <><h5 className="minor">Standing for elder</h5><PortraitRow ids={s.village.candidates} size={40} sub={() => undefined} /></>}
+        {movement.map((o) => <div key={o.id} className="org"><b>{o.name}</b><span>{o.purpose}. Led by {sim.agent(o.leaderId)?.first}, {o.members.length} members.</span></div>)}
+      </Section>
+      <Section title="Market prices">
+        <div className="price-board">
+          <div className="pb-head"><span /><span>in stock</span><span>price</span><span>this week</span></div>
           {GOODS.filter((g) => !['tools', 'furniture', 'wares', 'bread'].includes(g)).map((g) => {
             const p = m.price[g], p0 = prev?.price[g] ?? p;
-            const up = p > p0 * 1.04, down = p < p0 * 0.96;
-            return <div key={g} className="mrow"><span><Icon name={GOOD_GLYPH[g]} />{GOOD_LABEL[g]}</span><span>{Math.round(m.stock[g])}</span><span>{p.toFixed(2)}c</span><span className={up ? 'up' : down ? 'down' : 'flat'}>{up ? '▲' : down ? '▼' : '–'}</span></div>;
+            const ch = Math.abs(p - p0) / (p0 || 1) >= 0.04 ? p - p0 : 0;
+            return <div key={g} className="pb-row"><span><Icon name={GOOD_GLYPH[g]} />{GOOD_LABEL[g]}</span><span>{Math.round(m.stock[g])}</span><b>{p.toFixed(2)}c</b><span><Trend d={ch} invert /></span></div>;
           })}
         </div>
       </Section>
-      <Section title="Businesses">
+      <Section title="Trades of the village">
         {s.businesses.filter((b) => b.open).map((b) => {
-          const wk = b.ledger.slice(-7).reduce((t, l) => t + l.income - l.expense, 0);
+          const wkp = b.ledger.slice(-7).reduce((t, l) => t + l.income - l.expense, 0);
+          const owner = sim.agent(b.ownerId);
+          const bld = sim.building(b.buildingId);
           return (
-            <button key={b.id} className="biz-row" onClick={() => setView({ type: 'building', id: b.buildingId })}>
-              <span className="biz-name"><b>{b.name}</b><span className="dim small">{BUSINESS_DEFS[b.kind].label} · {b.employees.length} staff</span></span>
-              <span className={wk >= 0 ? 'up' : 'down'}>{wk >= 0 ? '+' : ''}{Math.round(wk)}c/wk</span>
+            <button key={b.id} className="trade" onClick={() => setView({ type: 'building', id: b.buildingId })}>
+              <Icon name={buildingIcon(bld?.kind ?? 'shop')} />
+              <span className="tr-name"><b>{b.name}</b><small>{BUSINESS_DEFS[b.kind].label}{owner ? ` kept by ${owner.first} ${owner.last}` : ''}, {b.employees.length} at work</small></span>
+              <span className="tr-week">{b.daysLosing >= 3 ? <Stamp tone="madder">Struggling</Stamp> : b.hiring ? <Stamp tone="brass">Hiring</Stamp> : null}<span className={wkp >= 0 ? 'up' : 'down'}>{wkp >= 0 ? '+' : '−'}{Math.abs(Math.round(wkp))}c</span><small>this week</small></span>
             </button>
           );
         })}
         {s.businesses.some((b) => !b.open) && <p className="dim small">Closed: {s.businesses.filter((b) => !b.open).map((b) => b.name).join(', ')}</p>}
       </Section>
-      <Section title="Wealth">
-        {hh.slice(0, 5).map((h) => <div key={h.id} className="mrow"><span>{h.name} ({h.members.length})</span><span /><span><b>{Math.round(h.purse)}c</b></span><span /></div>)}
-        <div className="dim small">…poorest: {hh.slice(-4).map((h) => `${h.name} ${Math.round(h.purse)}c`).join(' · ')}</div>
+      <Section title="Purses">
+        <p className="note">The {hh[0]?.name} family holds {topShare}% of all the coin in {s.village.name}.</p>
+        <div className="purses">
+          {[...hh.slice(0, 5), ...(hh.length > 8 ? [null] : []), ...hh.slice(Math.max(5, hh.length - 3))].map((h, i) => h === null
+            ? <div key="gap" className="purse-gap">…</div>
+            : <div key={h.id} className="purse"><span>{h.name} <small>{h.members.length}</small></span><i style={{ width: `${Math.max(1.5, (Math.max(0, h.purse) / Math.max(1, hh[0].purse)) * 100)}%` }} /><b>{Math.round(h.purse)}c</b></div>)}
+        </div>
       </Section>
-      {s.orgs.some((o) => o.kind === 'club' && o.dissolvedDay < 0) && <Section title="Clubs & societies">
-        {s.orgs.filter((o) => o.kind === 'club' && o.dissolvedDay < 0).map((o) => <div key={o.id} className="org"><b>{o.name}</b> <span className="dim">— {o.members.length} members, founded by {sim.agent(o.founderId)?.first}</span></div>)}
+      {s.orgs.some((o) => o.kind === 'club' && o.dissolvedDay < 0) && <Section title="Clubs and societies">
+        {s.orgs.filter((o) => o.kind === 'club' && o.dissolvedDay < 0).map((o) => <div key={o.id} className="org"><b>{o.name}</b><span>{o.members.length} members, founded by {sim.agent(o.founderId)?.first}.</span></div>)}
       </Section>}
-      <Section title="Knowledge">
-        {s.village.technologies.length ? s.village.technologies.map((t) => <div key={t} className="tech-row"><span><Icon name={t} /><span><b>{TECHNOLOGIES[t].label}</b><br /><span className="dim small">{TECHNOLOGIES[t].desc}</span></span></span></div>) : <p className="note dim">No great innovations yet. Skilled, curious villagers may invent something.</p>}
+      <Section title="Crafts known">
+        {s.village.technologies.length ? s.village.technologies.map((t) => <div key={t} className="tech-row"><span><Icon name={t} /><span><b>{TECHNOLOGIES[t].label}</b><br /><span className="dim small">{TECHNOLOGIES[t].desc}</span></span></span></div>) : <p className="note dim">No great innovations yet. Skilled, curious villagers may invent something, or the spirit can teach them.</p>}
       </Section>
-      <Section title="Land">
-        <p className="note">Lake fish: {Math.round(s.world.fishStock)} · weather {s.world.weather}, {Math.round(s.world.temperature)}° · {s.world.drySpell >= 6 ? 'in drought' : 'soil moist'}</p>
-        {s.settlements.map((st2) => <div key={st2.id} className="dim small">⌂ {st2.name}{st2.founder === 'player' ? ' (founded by you)' : ''}</div>)}
+      <Section title="The land">
+        <Leaders rows={[
+          [<><Icon name="fish_bloom" />Fish in the lake</>, Math.round(s.world.fishStock)],
+          [<><Icon name={s.world.drySpell >= 6 ? 'drought' : 'rain'} />The soil</>, s.world.drySpell >= 6 ? 'In drought' : s.world.drySpell >= 3 ? 'Drying out' : 'Moist'],
+          ...s.settlements.map((st2) => [<><Icon name={st2.founder === 'player' ? 'hamlet' : 'village'} />{st2.name}</>, st2.founder === 'player' ? 'Founded by you' : 'Settlement'] as [ReactNode, ReactNode]),
+        ]} />
       </Section>
     </div>
   );

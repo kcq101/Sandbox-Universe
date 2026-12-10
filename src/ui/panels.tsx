@@ -1,7 +1,7 @@
 // Investigator views: character dossier, building inspector, event inquiry.
 import { useState } from 'react';
 import type { Agent, Belief, SimEvent } from '../sim/types';
-import { AMBITION_LABEL, BUILDING_LABEL, BUSINESS_DEFS, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, dateLabel, clockLabel, MIN_PER_DAY, yearOf, BUILD_COST } from '../sim/constants';
+import { AMBITION_LABEL, BUILDING_LABEL, BUSINESS_DEFS, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, dateLabel, clockLabel, MIN_PER_DAY, yearOf, BUILD_COST, seasonOf } from '../sim/constants';
 import { SKILLS } from '../sim/types';
 import { useApp, Portrait, Bar, Bipolar, Spark, EventLine, AgentLink, moodWord, when, Section, CatDot, agentAge, powerPrice } from './common';
 import { faithWord } from '../sim/spirit';
@@ -9,6 +9,8 @@ import { Icon, GOOD_GLYPH } from './icons';
 import { Cost, FaithMark } from './spirit';
 import { CAT_COLOR } from '../render/palette';
 import { LINE_MINUTES } from '../sim/dialogue';
+import { buildingPlate } from './plate';
+import { PortraitRow, Leaders, InkChart, Stamp, Shingles, Lozenges, conditionWord } from './ledger';
 
 // ------------------------------------------------------------------ character
 
@@ -240,6 +242,9 @@ function Mind({ a }: { a: Agent }) {
 
 // ------------------------------------------------------------------ building
 
+const article = (w: string) => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
+const furnishWord = (f: number) => f < 1 ? 'Bare' : f < 2.5 ? 'Plain' : f < 4 ? 'Comfortable' : 'Well furnished';
+
 export function BuildingPanel({ id }: { id: number }) {
   const app = useApp();
   const { sim } = app;
@@ -251,51 +256,69 @@ export function BuildingPanel({ id }: { id: number }) {
   const events = sim.s.events.filter((e) => e.buildingId === b.id && e.importance >= 2).slice(-8).reverse();
   const st = sim.s.settlements.find((x) => x.id === b.settlementId);
   const cost = BUILD_COST[b.kind];
+  const age = b.foundedDay < 0 ? Math.ceil(-b.foundedDay / 28) : 0;
+  const kindLabel = BUILDING_LABEL[b.kind].toLowerCase();
+  const lede = b.removed ? `Once ${article(kindLabel)}${st ? ` in ${st.name}` : ''}. It no longer stands.`
+    : !b.built ? `${article(kindLabel)[0].toUpperCase() + article(kindLabel).slice(1)} being raised${st ? ` in ${st.name}` : ''}.`
+    : `${article(kindLabel)[0].toUpperCase() + article(kindLabel).slice(1)}${st ? ` in ${st.name}` : ''}, ${age ? `built ${age} ${age === 1 ? 'year' : 'years'} ago` : `built ${dateLabel(Math.max(0, b.foundedDay) * MIN_PER_DAY)}`}.`;
+  const status = biz ? (!biz.open ? ['Closed', 'ink'] : biz.daysLosing >= 3 ? ['Struggling', 'madder'] : biz.hiring ? ['Hiring', 'brass'] : ['Open', 'weld']) as [string, 'ink' | 'madder' | 'brass' | 'weld'] : null;
+  const last = biz?.ledger[biz.ledger.length - 1];
   return (
     <div className="panel building">
-      <header><h2>{b.name}</h2><div className="sub">{BUILDING_LABEL[b.kind]}{st ? ` · ${st.name}` : ''}{b.foundedDay < 0 ? ` · built ${Math.ceil(-b.foundedDay / 28)} years ago` : ''}</div></header>
-      {b.removed && <p className="note warn">This building no longer stands.</p>}
-      {!b.built && b.construction && cost && (
-        <Section title="Under construction">
-          <Bar label="Labour" v={cost.work - b.construction.workLeft} max={cost.work} color="var(--amber)" right={`${Math.round((1 - b.construction.workLeft / cost.work) * 100)}%`} />
-          <p className="note">Still needs {Math.ceil(b.construction.wood)} timber and {Math.ceil(b.construction.stone)} stone · {Math.round(b.construction.funds)}c in escrow · {b.construction.purpose.startsWith('home') ? 'a home' : b.construction.purpose.startsWith('biz') ? 'a new business' : 'for the village'}</p>
-        </Section>
-      )}
-      {b.built && !b.removed && <Bar label="Condition" v={b.condition * 100} color={b.condition < 0.5 ? 'var(--rose)' : 'var(--moss)'} right={`${Math.round(b.condition * 100)}%`} />}
+      <figure className="plate"><img src={buildingPlate(b, seasonOf(sim.day), 358, 168)} alt={`${b.name}, ${kindLabel}`} /></figure>
+      <header>
+        <h2>{b.name}</h2>
+        <div className="sub">{lede}</div>
+        {b.built && !b.removed && <div className="condition"><Shingles v={b.condition} /><span>{conditionWord(b.condition)}</span></div>}
+      </header>
       {b.burning > 0 && <p className="note warn">On fire! Neighbours are fighting the flames.</p>}
-      {hh && hh.members.length > 0 && (
-        <Section title={`Home of the ${hh.name} household`}>
-          <div className="chips">{hh.members.map((m) => <AgentLink key={m} id={m} />)}</div>
-          <p className="note">Purse <b>{Math.round(hh.purse)}c</b> · pantry {Math.round(Object.values(hh.pantry).reduce((t, v) => t + (v ?? 0), 0))} meals · furniture {hh.furniture.toFixed(1)}</p>
-          {hh.wealthHistory.length > 2 && <Spark data={hh.wealthHistory} label="Savings" value={`${Math.round(hh.purse)}c`} color="#b07a2a" />}
+      {!b.built && b.construction && cost && (
+        <Section title="Being built">
+          <Bar label="Labour done" v={cost.work - b.construction.workLeft} max={cost.work} color="var(--amber)" right={`${Math.round((1 - b.construction.workLeft / cost.work) * 100)}%`} />
+          <Leaders rows={[
+            [<><Icon name="lumber" />Timber still needed</>, Math.ceil(b.construction.wood)],
+            [<><Icon name="quarry" />Stone still needed</>, Math.ceil(b.construction.stone)],
+            ['Paid in advance', `${Math.round(b.construction.funds)}c`],
+            ['Meant for', b.construction.purpose.startsWith('home') ? 'a family home' : b.construction.purpose.startsWith('biz') ? 'a new business' : 'the village'],
+          ]} />
         </Section>
       )}
-      {b.householdId < 0 && b.businessId < 0 && (b.kind === 'house' || b.kind === 'cottage' || b.kind === 'farmhouse' || b.kind === 'shop') && b.built && <p className="note">Standing empty{b.vacantSince >= 0 ? ` since ${dateLabel(b.vacantSince * MIN_PER_DAY)}` : ''}. Villagers or newcomers may claim it.</p>}
       {biz && (
-        <Section title={biz.name} right={<span className={'badge ' + (biz.open ? (biz.daysLosing >= 3 ? 'warn' : 'ok') : '')}>{biz.open ? (biz.daysLosing >= 3 ? 'Struggling' : biz.hiring ? 'Hiring' : 'Open') : 'Closed'}</span>}>
-          <p className="note">{BUSINESS_DEFS[biz.kind].label} · owner <AgentLink id={biz.ownerId} /></p>
-          <div className="chips">{biz.employees.filter((x) => x !== biz.ownerId).map((m) => <AgentLink key={m} id={m} />)}</div>
-          <div className="kv">
-            <span>Cash</span><b>{Math.round(biz.cash)}c</b>
-            <span>Wage</span><b>{biz.wage.toFixed(1)}c/day</b>
-            {biz.debt > 0 && <><span>Owes village</span><b>{Math.round(biz.debt)}c</b></>}
-            {biz.kind === 'tavern' && <><span>Meal</span><b>{biz.mealPrice.toFixed(1)}c</b></>}
-            {Object.entries(biz.prices).map(([g, p]) => <><span key={g + 'l'}>{GOOD_LABEL[g as keyof typeof GOOD_LABEL]} price</span><b key={g}>{(p ?? 0).toFixed(1)}c</b></>)}
-            <span>Reputation</span><b>{Math.round(biz.reputation)}</b>
-          </div>
-          <div className="inv">{Object.entries(biz.inventory).filter(([, v]) => (v ?? 0) >= 0.5).map(([g, v]) => <span key={g} className="inv-item"><Icon name={GOOD_GLYPH[g]} />{Math.round(v ?? 0)}</span>)}</div>
-          {biz.ledger.length > 2 && <Spark data={biz.ledger.map((l) => l.cash)} label="Cash over time" value={`${Math.round(biz.cash)}c`} color="#4a6688" />}
-          {biz.ledger.length > 2 && <Spark data={biz.ledger.map((l) => l.income - l.expense)} label="Daily profit" value={`${(biz.ledger[biz.ledger.length - 1].income - biz.ledger[biz.ledger.length - 1].expense).toFixed(0)}c`} color="#687f42" />}
+        <Section title={biz.name === b.name ? 'The trade' : biz.name} right={status && <Stamp tone={status[1]}>{status[0]}</Stamp>}>
+          <PortraitRow ids={[biz.ownerId, ...biz.employees.filter((x) => x !== biz.ownerId)]} sub={(x) => x === biz.ownerId ? 'Owner' : 'Works here'} />
+          <Leaders rows={[
+            ['Cash in the till', `${Math.round(biz.cash)}c`],
+            ['Wages', `${biz.wage.toFixed(1)}c a day each`],
+            ...(biz.kind === 'tavern' ? [['A hot meal', `${biz.mealPrice.toFixed(1)}c`] as [string, string]] : []),
+            ...Object.entries(biz.prices).map(([g, p]) => [`${GOOD_LABEL[g as keyof typeof GOOD_LABEL]} sells at`, `${(p ?? 0).toFixed(1)}c`] as [string, string]),
+            ...(biz.debt > 0 ? [['Owed to the village', `${Math.round(biz.debt)}c`] as [string, string]] : []),
+            ['Reputation', <Lozenges v={biz.reputation} />],
+          ]} />
+          {Object.entries(biz.inventory).some(([, v]) => (v ?? 0) >= 0.5) && <div className="stock">{Object.entries(biz.inventory).filter(([, v]) => (v ?? 0) >= 0.5).map(([g, v]) => <span key={g}><Icon name={GOOD_GLYPH[g]} /><b>{Math.round(v ?? 0)}</b> {GOOD_LABEL[g as keyof typeof GOOD_LABEL].toLowerCase()}</span>)}</div>}
+          <InkChart data={biz.ledger.map((l) => l.cash)} label={`Cash over the last ${biz.ledger.length} days`} value={`${Math.round(biz.cash)}c`} color="var(--river)" unit="c" />
+          <InkChart data={biz.ledger.map((l) => l.income - l.expense)} kind="bars" label="Profit or loss each day" value={last ? `${last.income - last.expense >= 0 ? '+' : '−'}${Math.abs(Math.round(last.income - last.expense))}c yesterday` : undefined} unit="c" h={46} />
         </Section>
       )}
-      {inside.length > 0 && <Section title="Inside right now"><div className="chips">{inside.map((x) => <AgentLink key={x.id} id={x.id} />)}</div></Section>}
+      {hh && hh.members.length > 0 && (
+        <Section title={`Home of the ${hh.name} family`}>
+          <PortraitRow ids={hh.members} />
+          <Leaders rows={[
+            [<><Icon name="gift" />Purse</>, `${Math.round(hh.purse)}c`],
+            [<><Icon name="food" />Pantry</>, `${Math.round(Object.values(hh.pantry).reduce((t, v) => t + (v ?? 0), 0))} meals`],
+            [<><Icon name="carpentry" />Furnishings</>, furnishWord(hh.furniture)],
+          ]} />
+          {hh.wealthHistory.length > 2 && <InkChart data={hh.wealthHistory} label="Savings over time" value={`${Math.round(hh.purse)}c`} color="var(--amber)" unit="c" h={46} />}
+        </Section>
+      )}
+      {b.householdId < 0 && b.businessId < 0 && (b.kind === 'house' || b.kind === 'cottage' || b.kind === 'farmhouse' || b.kind === 'shop') && b.built && !b.removed && <p className="note">Standing empty{b.vacantSince >= 0 ? ` since ${dateLabel(b.vacantSince * MIN_PER_DAY)}` : ''}. Villagers or newcomers may claim it.</p>}
+      {inside.length > 0 && <Section title="Inside right now"><PortraitRow ids={inside.map((x) => x.id)} size={38} sub={() => undefined} /></Section>}
       {!b.removed && b.built && (
         <div className="row-actions">
-          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'fire'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('fire', { buildingId: b.id }); if (ev) app.toast('Lightning strikes!'); }}><Icon name="lightning" />Lightning{powerPrice(sim, 'fire').cost > 0 && <Cost n={powerPrice(sim, 'fire').cost} />}</button>
-          {b.kind !== 'well' && <button className="btn danger" onClick={async () => { if (powerPrice(sim, 'demolish').blocked) { app.toast(powerPrice(sim, 'demolish').blocked); return; } if (await app.ask(`Demolish ${b.name}? Anyone living or working here loses it.`, 'Demolish')) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}><Icon name="demolish" />Demolish</button>}
+          <button className="btn" onClick={() => { const pp = powerPrice(sim, 'fire'); if (pp.blocked) { app.toast(pp.blocked); return; } const ev = sim.intervene('fire', { buildingId: b.id }); if (ev) app.toast('Lightning strikes!'); }}><Icon name="lightning" />Strike with lightning{powerPrice(sim, 'fire').cost > 0 && <Cost n={powerPrice(sim, 'fire').cost} />}</button>
+          {b.kind !== 'well' && <button className="btn danger" onClick={async () => { if (powerPrice(sim, 'demolish').blocked) { app.toast(powerPrice(sim, 'demolish').blocked); return; } if (await app.ask(`Demolish ${b.name}? Anyone living or working here loses it.`, 'Demolish')) { sim.intervene('demolish', { buildingId: b.id }); app.setView(null); } }}><Icon name="demolish" />Demolish{powerPrice(sim, 'demolish').cost > 0 && <Cost n={powerPrice(sim, 'demolish').cost} />}</button>}
         </div>
       )}
-      {events.length > 0 && <Section title="History here">{events.map((e) => <EventLine key={e.id} e={e} />)}</Section>}
+      {events.length > 0 && <Section title="What happened here">{events.map((e) => <EventLine key={e.id} e={e} />)}</Section>}
     </div>
   );
 }

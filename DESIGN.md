@@ -50,6 +50,19 @@ Textures are painted once at start-up into small tileable images (`src/ui/textur
 - **Candles are faith and time.** The vigil row has one candle per villager, lit for believers, guttering for the unsure and cold for doubters. Each prayer slip has its own candle, which burns down as the prayer waits; the slip's wording says when it will go out ("His candle burns until tomorrow evening."), with no countdown label. A votive flame floats over anyone praying on the map.
 - **An earned name.** The page's title is what the village calls you, from what you have done: the Unknown Spirit, the Silent One, the Listening One, the Rainbringer, the Matchmaker, the Stern One, the Forgotten.
 
+## Buildings and the village ledger
+
+- **A building page opens on a plate.** The game's own sprite of the building is painted on a washed sky and a patch of the season's ground, with a tree or two and a soft shadow. Windmills keep their sails. The plate sits in a printed frame, like a figure in a parish survey (`src/ui/plate.ts`).
+- **The building's state:**
+  - Condition is five roof shingles that crack and fall away, with a word: Sound, Weathered, In poor repair, Crumbling or Near ruin.
+  - A trade's state is a clerk's stamp in the margin: Open, Hiring, Struggling or Closed.
+  - Reputation is five brass lozenges.
+- **People as portraits.** The people of a household, a trade or a room appear as a row of medallion portraits with names and roles, never as text chips.
+- **Ledger lines.** Money and stores are set as ledger lines with dotted leaders. Charts are ink on ruled paper with a red margin rule, minimum and maximum written in the margin. Running totals are lines; daily gains and losses are bars about a dashed zero line, green or madder.
+- **The village's temper is a brass weather-glass.** Its needle is contentment and its brass set-hand marks last week, as on a real barometer. Beside it, the week's changes are said in plain words ("Bread is dearer: 3.3c a loaf, up from 2.8c").
+- **One ledger of figures.** Each figure has an ink line for the last weeks and an inked arrow for the week's change, green when the change is good for the village and madder when it is not. This replaces the old repeated tiles and sparklines.
+- **Lists as records.** Prices are a price board. Trades are a register with each trade's own engraved sign. Purses are hatched coin bars, with the richest family's share said in words.
+
 ## Motion
 
 Motion answers what the player does, plus one moment on the title page.

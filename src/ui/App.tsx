@@ -191,6 +191,9 @@ export function App() {
     else if (v.type === 'building') { r.sel = { agent: -1, building: v.id }; r.follow = false; const b = simRef.current?.building(v.id); if (b) r.centerOnTile(b.x + b.w / 2, b.y + b.h / 2); }
     else { r.follow = false; const e = simRef.current?.s.events[v.id]; if (e && e.x >= 0) r.centerOnTile(e.x, e.y); }
   }, []);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [view, tab]);
+  useEffect(() => { const su = (window as unknown as Record<string, Record<string, unknown>>).__su; if (su) su.setView = setView; }, [setView, ready]);
 
   const focusAgent = useCallback((id: number, follow = true) => {
     const r = rRef.current!;
@@ -345,7 +348,7 @@ export function App() {
               {view && tab && <button className="back" onClick={() => setView(null)}><Icon name="back" />Back</button>}
               <button className="close" onClick={() => { setView(null); setTab(null); }} aria-label="Close"><Icon name="close" /></button>
             </div>
-            <div className="sheet-body">
+            <div className="sheet-body" ref={bodyRef}>
               {view?.type === 'agent' && <CharacterPanel key={'a' + view.id} id={view.id} />}
               {view?.type === 'building' && <BuildingPanel key={'b' + view.id} id={view.id} />}
               {view?.type === 'event' && <EventPanel key={'e' + view.id} id={view.id} />}

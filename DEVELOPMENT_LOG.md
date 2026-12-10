@@ -137,3 +137,26 @@ The sponsor's brief: the interface worked but looked like a generic mobile app o
 Also checked: desktop layout, the title page, the away digest, the forgotten page and the free-play header.
 
 Tests: 32 unit and 36 end-to-end, all passing. Two selectors changed: the clock now shows the season and the year on separate lines, and manual saves are found by row rather than by an emoji.
+
+## 10 December 2026 — buildings and the village, redesigned
+
+Following the visual identity pass, the two screens that had only been repainted were rebuilt in the same language (DESIGN.md, "Buildings and the village ledger").
+
+**Building page**
+- It opens on a painted plate of the building itself, made from the map's own sprite: cropped to the building, set on the season's ground with trees and a shadow, with a windmill's sails painted in.
+- A plain line says what it is and when it was built ("A bakery in Westhaven, built 15 years ago").
+- Condition is shown as roof shingles, and a trade's state as a stamp in the margin.
+- Owners, staff, families and whoever is inside appear as medallion portrait rows.
+- Money and stores are ledger lines with dotted leaders, and reputation is brass lozenges.
+- Cash is an ink line on ruled paper, and daily profit is gain and loss bars about a zero line.
+
+**Village tab**
+- A brass weather-glass shows the village's temper, with a set-hand for last week. Beside it is one sentence on the mood and up to three plain-language notes on what changed this week.
+- The six figures are now one ledger with ink lines and inked trend arrows, replacing the tiles and sparklines that showed the same numbers twice. Inequality is explained as the richest family's share.
+- The hall shows the elder and the candidates as portraits, the market is a price board, trades are a register with stamps, and purses are coin bars.
+
+**Fixed along the way:** opening a page from a list kept the previous page's scroll position, so the building page opened halfway down. Every page now opens at the top.
+
+**Reviewed on a 390 px phone.** The building sat small and high on its plate because the sprite carries empty margins; it is now cropped to its drawn pixels. The trees first grew out of the building's corners and were moved out and back. The mill lacked sails.
+
+Tests: 32 unit and 36 end-to-end, all passing. The Village journey now also checks the weather-glass, the six figures, and that a trade's page shows a painted plate, its staff and its stamp.

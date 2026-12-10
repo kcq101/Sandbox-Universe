@@ -89,11 +89,18 @@ test('chronicle reports events and opens an investigation', async ({ page }) => 
 test('world intelligence shows the state of the village', async ({ page }) => {
   await open(page, '&speed=0&days=3');
   await clickTab(page, 'village');
-  await expect(page.getByText('Westhaven at a glance')).toBeVisible();
-  await expect(page.locator('.kpi')).toHaveCount(6);
-  await expect(page.getByText('Market stalls')).toBeVisible();
-  await page.locator('.biz-row').first().click();
+  await expect(page.getByText('The state of the village')).toBeVisible();
+  await expect(page.locator('.weather-glass')).toBeVisible();
+  await expect(page.locator('.figure')).toHaveCount(6);
+  await expect(page.getByText('Market prices')).toBeVisible();
+  await page.locator('.trade').first().click();
   await expect(page.locator('.building h2')).toBeVisible();
+  // the building page opens on a painted plate of the building, with the people who work there
+  const plate = page.locator('.plate img');
+  await expect(plate).toBeVisible();
+  expect(await plate.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(100);
+  await expect(page.locator('.building .pr-cell').first()).toBeVisible();
+  await expect(page.locator('.building .stamp')).toBeVisible();
 });
 
 test('architect places a building on the map', async ({ page }) => {

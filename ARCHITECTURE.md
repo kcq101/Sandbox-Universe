@@ -32,6 +32,8 @@ src/
     spirit.tsx      the Spirit page: spiral favor meter, vigil, prayer slips and candles, earned name, day dial
     icons.tsx       the engraved icon set (no emoji anywhere); ?icons=1 shows a contact sheet
     texture.ts      paper grain, bookcloth weave and deckle edge painted once at start-up
+    plate.ts        painted plates of buildings from the map's own sprites
+    ledger.tsx      portrait rows, ledger lines, ink charts, stamps, shingles, the weather-glass
     theme.css / styles.css  fonts and the book's materials (see DESIGN.md)
   assets/fonts/   subset Valley Fell (IM FELL English) and Alegreya Sans, SIL OFL
   store/db.ts     IndexedDB saves (memory fallback), export/import
