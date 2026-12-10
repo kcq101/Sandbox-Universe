@@ -4,6 +4,10 @@ A living, persistent world simulation. Fifty-odd villagers in the river village 
 
 Everything runs locally in the browser: no backend, no API keys, no external assets. All art is generated in code.
 
+## Repository
+
+`main` holds the latest tested state; new work happens on `develop` and is merged into `main` once the unit and browser test suites pass.
+
 ## Run it
 
 ```bash

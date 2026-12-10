@@ -2,7 +2,7 @@
 
 ## Session 1 — 9 December 2026
 
-**Starting state.** No designated repository existed on the sponsor's GitHub and the session had no valid GitHub token, so work proceeded in a local git repository (`main`), to be pushed once a repo is available.
+**Starting state.** The designated repository `kcq101/Sandbox-Universe` did not appear in the session's repository list at first, and the session had no valid GitHub token, so work proceeded in a local git repository (`main`). Once the sponsor pointed it out, the repo was attached: it was empty (no commits, no branches), so there was no prior work to preserve. The local history was pushed as `main`, and a `develop` branch was created for ongoing work.
 
 **Assessment and refinements to the commission.** Canvas 2D over PixiJS; single-file build; DOM-free simulation in TypeScript; 1-minute steps, 7-day seasons; treasury-run exchange with caravans; beliefs as pointers to true events; instant player powers vs real villager construction. Highest risks identified up front: procedural art quality, economic stability, emergence being too quiet or chaotic, mobile performance, storage inside a sandboxed viewer. See DECISIONS.md.
 

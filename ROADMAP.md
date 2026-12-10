@@ -32,11 +32,10 @@ Status legend: ✅ implemented and verified · 🟡 partial · ⬜ planned
 
 ## Next (highest value first)
 
-1. ⬜ Push to a GitHub repository (blocked: no repo designated, no GitHub credentials in this session).
-2. ⬜ Web Worker simulation + off-screen agent LOD → 250+ villagers.
-3. ⬜ Timeline tree view in the Lab, and "run until" (e.g. until next election).
-4. ⬜ Guilds and strikes; inheritance of houses and debts; schooling that shapes skills.
-5. ⬜ Character relationship graph view; family tree.
-6. ⬜ Ambient sound (wind, birds, market chatter) with a mute toggle.
-7. ⬜ Procedural world generator for entirely new worlds (other biomes, coastlines, multiple villages).
-8. ⬜ Optional LLM narrator settings panel (bring-your-own key, rephrasing only).
+1. ⬜ Web Worker simulation + off-screen agent LOD → 250+ villagers.
+2. ⬜ Timeline tree view in the Lab, and "run until" (e.g. until next election).
+3. ⬜ Guilds and strikes; inheritance of houses and debts; schooling that shapes skills.
+4. ⬜ Character relationship graph view; family tree.
+5. ⬜ Ambient sound (wind, birds, market chatter) with a mute toggle.
+6. ⬜ Procedural world generator for entirely new worlds (other biomes, coastlines, multiple villages).
+7. ⬜ Optional LLM narrator settings panel (bring-your-own key, rephrasing only).
