@@ -15,7 +15,8 @@ src/
     society.ts      Tier 2 deliberation: jobs, business decisions, marriage, births, deaths, housing,
                     migration, elections, elder policy, political movements, clubs, mutual aid
     environment.ts  weather, seasons, drought, floods, storms, fire, ecology, discoveries
-    narrative.ts    Tier 3: grounded templates for talk and rumour, World Historian, LLM seam
+    narrative.ts    Tier 3: rumour distortion, World Historian, LLM seam
+    dialogue.ts     conversations: 2–6 line exchanges worded from what both speakers know; pure (hash-picked, never the sim's dice)
     interventions.ts player powers; each is recorded and becomes an event
     experiment.ts   branch + compare timelines, replay verification
     digest.ts       while-you-were-away: away time by pace, digest from recorded events and stats

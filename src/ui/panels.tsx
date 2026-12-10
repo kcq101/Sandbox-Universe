@@ -1,10 +1,11 @@
 // Investigator views: character dossier, building inspector, event inquiry.
 import { useState } from 'react';
 import type { Agent, Belief, SimEvent } from '../sim/types';
-import { AMBITION_LABEL, BUILDING_LABEL, BUSINESS_DEFS, GOOD_ICON, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, dateLabel, MIN_PER_DAY, yearOf, BUILD_COST } from '../sim/constants';
+import { AMBITION_LABEL, BUILDING_LABEL, BUSINESS_DEFS, GOOD_ICON, GOOD_LABEL, OCC_LABEL, SEASON_NAMES, dateLabel, clockLabel, MIN_PER_DAY, yearOf, BUILD_COST } from '../sim/constants';
 import { SKILLS } from '../sim/types';
 import { useApp, Portrait, Bar, Bipolar, Spark, EventLine, AgentLink, moodWord, when, Section, CatDot, agentAge } from './common';
 import { CAT_COLOR } from '../render/palette';
+import { LINE_MINUTES } from '../sim/dialogue';
 
 // ------------------------------------------------------------------ character
 
@@ -94,7 +95,17 @@ export function CharacterPanel({ id }: { id: number }) {
             <div className="chips">{hh.members.filter((m) => m !== a.id).map((m) => <AgentLink key={m} id={m} />)}</div>
           </Section>}
           {a.talk.length > 0 && <Section title="Overheard">
-            {a.talk.slice(0, 5).map((t, i) => <div key={i} className="quote"><span className="dim">to {sim.agent(t.withId)?.first}</span> “{t.line}”</div>)}
+            {a.talk.slice(0, 3).map((t, i) => {
+              const other = sim.agent(t.withId);
+              // only what has been said so far: a conversation unfolds a line every few minutes
+              const said = (t.lines ?? [{ by: a.id, text: t.line }]).filter((l, j) => l.text === '❤' || t.minute + j * LINE_MINUTES <= sim.s.minute);
+              return (
+                <div key={i} className="convo">
+                  <div className="convo-h dim small">with {other ? <AgentLink id={other.id} /> : 'someone'} · {clockLabel(t.minute)}{sim.day !== Math.floor(t.minute / MIN_PER_DAY) ? `, ${dateLabel(t.minute)}` : ''}</div>
+                  {said.map((l, j) => <div key={j} className={'convo-l' + (l.by === a.id ? ' me' : '')}><b>{sim.agent(l.by)?.first}</b> {l.text}</div>)}
+                </div>
+              );
+            })}
           </Section>}
         </div>
       )}

@@ -7,7 +7,7 @@ import { SPEED_MULT, nearestTile, walkable, inB } from './world';
 import { clamp } from './rng';
 import { getRel, fullName } from './people';
 import { buyFood, buyRetail, tavernMeal, produce, constructionWork } from './economy';
-import { smallTalk, gossipLine } from './narrative';
+import { writeConversation, LINE_MINUTES, type Line } from './dialogue';
 
 // ------------------------------------------------------------------ helpers
 
@@ -47,6 +47,12 @@ function startAction(sim: Sim, a: Agent, kind: ActionKind, tx: number, ty: numbe
 // ------------------------------------------------------------------ per-minute
 
 export function agentMinute(sim: Sim, a: Agent) {
+  // the next line of an ongoing conversation
+  if (a.script && a.script[0].at <= sim.s.minute) {
+    const l = a.script.shift()!;
+    a.bubble = l.text; a.bubbleUntil = l.until;
+    if (!a.script.length) delete a.script;
+  }
   const act = a.action;
   if (act) {
     if (!act.arrived) move(sim, a);
@@ -567,7 +573,7 @@ export function agentTick(sim: Sim, a: Agent) {
     }
     n.social = clamp(n.social, 0, 100); n.fun = clamp(n.fun, 0, 100); n.energy = clamp(n.energy, 0, 100);
   }
-  if (a.bubble && sim.s.minute > a.bubbleUntil) { a.bubble = ''; a.talkingTo = -1; }
+  if (a.bubble && sim.s.minute > a.bubbleUntil) { a.bubble = ''; if (!a.script) a.talkingTo = -1; }
   if (sim.s.minute % 60 === 0) updateMood(sim, a);
 }
 
@@ -642,6 +648,7 @@ export function converse(sim: Sim, a: Agent, b: Agent) {
   const s = sim.s;
   const r = sim.rng;
   const m = s.minute;
+  const evBefore = s.events.length;
   const ra = getRel(a, b.id), rb = getRel(b, a.id);
   a.lastConversation = b.lastConversation = m;
   a.needs.social = clamp(a.needs.social + 16, 0, 100);
@@ -654,7 +661,6 @@ export function converse(sim: Sim, a: Agent, b: Agent) {
   const fam = isFamily(a, b);
   const riv = Math.max(ra.rivalry, rb.rivalry);
   const positivity = 0.5 + 0.25 * avgA + 0.22 * compat - 0.005 * riv - 0.15 * avgN + 0.003 * ((a.mood + b.mood) / 2 - 50) + (fam ? 0.22 : 0);
-  let line = '';
   let mood: 'good' | 'bad' = 'good';
   if (r.chance(positivity)) {
     const g = 1.5 + 4 * compat * r.next();
@@ -674,20 +680,37 @@ export function converse(sim: Sim, a: Agent, b: Agent) {
   }
   // gossip: the more talkative one shares news the other hasn't heard
   const [teller, listener] = ta.extraversion + r.range(-0.2, 0.2) > tb.extraversion ? [a, b] : [b, a];
-  const shared = r.chance(0.6) ? shareGossip(sim, teller, listener) : '';
-  if (shared) line = gossipLine(shared, m + teller.id);
-  else line = smallTalk(teller, listener, s, m * 7 + teller.id);
-  if (mood === 'bad' && !shared) line = r.pick(['Mind your own business.', 'That\'s not how I remember it.', 'Hmph.', 'You would say that.']);
-  teller.bubble = line; teller.bubbleUntil = m + 35; teller.talkingTo = listener.id;
-  listener.bubble = mood === 'bad' ? '…' : r.pick(['Really?', 'Ha!', 'Mm-hm.', 'You don\'t say.', 'Oh!', 'True enough.']);
-  listener.bubbleUntil = m + 25; listener.talkingTo = teller.id;
-  logTalk(teller, listener.id, m, line); logTalk(listener, teller.id, m, listener.bubble);
+  const shared = r.chance(0.6) ? shareGossip(sim, teller, listener) : null;
+  // (two draws kept so the world unfolds exactly as before the dialogue was rewritten)
+  if (mood === 'bad' && !shared) r.next();
+  if (mood !== 'bad') r.next();
   retag(sim, a, b.id); retag(sim, b, a.id);
-  maybeRomance(sim, a, b, compat);
+  const fell = maybeRomance(sim, a, b, compat);
+  // word it: a few lines back and forth, built from what these two know and feel
+  const argued = s.events.length > evBefore && s.events.slice(evBefore).some((e) => (e.type === 'argument' || e.type === 'brawl') && e.actors.includes(a.id) && e.actors.includes(b.id));
+  const lines = writeConversation(sim, { teller, listener, mood, news: shared ?? undefined, argued }, m * 7 + teller.id * 131 + listener.id);
+  if (fell) lines.push({ by: a.id, text: '❤' }, { by: b.id, text: '❤' });
+  speak(sim, teller, listener, lines, m);
 }
 
-function logTalk(a: Agent, withId: number, minute: number, line: string) {
-  a.talk.unshift({ minute, withId, line });
+/** Schedule a conversation's lines on each speaker; the first is said now. */
+function speak(sim: Sim, teller: Agent, listener: Agent, lines: Line[], m: number) {
+  const both = [teller, listener];
+  for (const p of both) { p.script = []; p.talkingTo = p === teller ? listener.id : teller.id; p.bubble = ''; }
+  lines.forEach((l, i) => {
+    const who = l.by === teller.id ? teller : listener;
+    // hearts appear together at the end
+    const at = l.text === '❤' ? m + (lines.length - 2) * LINE_MINUTES : m + i * LINE_MINUTES;
+    const until = at + LINE_MINUTES + 3;
+    if (at <= m) { who.bubble = l.text; who.bubbleUntil = until; } else who.script!.push({ at, until, text: l.text });
+  });
+  for (const p of both) if (!p.script!.length) delete p.script;
+  logTalk(teller, listener.id, m, lines[0]?.text ?? '', lines);
+  logTalk(listener, teller.id, m, lines.find((l) => l.by === listener.id)?.text ?? '', lines);
+}
+
+function logTalk(a: Agent, withId: number, minute: number, line: string, lines?: Line[]) {
+  a.talk.unshift({ minute, withId, line, lines });
   if (a.talk.length > 8) a.talk.length = 8;
 }
 
@@ -721,7 +744,7 @@ function argument(sim: Sim, a: Agent, b: Agent) {
   b.reputation = clamp(b.reputation - (brawl ? 4 : 1.5), 0, 100);
 }
 
-function shareGossip(sim: Sim, teller: Agent, listener: Agent): string {
+function shareGossip(sim: Sim, teller: Agent, listener: Agent): { eventId: number; claim: string } | null {
   const s = sim.s;
   let best = null as null | (typeof teller.beliefs)[number], bs = 0.06;
   const known = new Set(listener.beliefs.map((b) => b.eventId));
@@ -735,7 +758,7 @@ function shareGossip(sim: Sim, teller: Agent, listener: Agent): string {
     if (ev.actors.some((id) => listener.rel[id])) sal += 0.15;
     if (sal > bs) { bs = sal; best = bl; }
   }
-  if (!best) return '';
+  if (!best) return null;
   const ev = s.events[best.eventId];
   const tech = s.village.technologies.includes('notice_board');
   const distortP = (0.06 + (1 - teller.traits.honesty) * 0.3 + teller.traits.neuroticism * 0.08) * (tech ? 0.4 : 1);
@@ -755,7 +778,7 @@ function shareGossip(sim: Sim, teller: Agent, listener: Agent): string {
     if (negative) { rr.trust = clamp(rr.trust - 3 * conf, -100, 100); rr.respect = clamp(rr.respect - 2 * conf, -100, 100); }
     if (positive) rr.respect = clamp(rr.respect + 2.5 * conf, -100, 100);
   }
-  return claim;
+  return { eventId: ev.id, claim };
 }
 
 export function retag(sim: Sim, a: Agent, otherId: number) {
@@ -786,20 +809,20 @@ export function retag(sim: Sim, a: Agent, otherId: number) {
   }
 }
 
-function maybeRomance(sim: Sim, a: Agent, b: Agent, compat: number) {
+function maybeRomance(sim: Sim, a: Agent, b: Agent, compat: number): boolean {
   const day = sim.day;
-  if (a.partnerId >= 0 || b.partnerId >= 0 || a.spouseId >= 0 || b.spouseId >= 0) return;
+  if (a.partnerId >= 0 || b.partnerId >= 0 || a.spouseId >= 0 || b.spouseId >= 0) return false;
   const aa = ageOf(a.birthDay, day), ab = ageOf(b.birthDay, day);
-  if (aa < 18 || ab < 18 || Math.abs(aa - ab) > 15 || isFamily(a, b)) return;
+  if (aa < 18 || ab < 18 || Math.abs(aa - ab) > 15 || isFamily(a, b)) return false;
   const ra = a.rel[b.id], rb = b.rel[a.id];
-  if (!ra || !rb || ra.affection < 40 || rb.affection < 35 || ra.fam < 25) return;
-  if (!sim.rng.chance(0.08 + compat * 0.1 + (a.ambition === 'romance' || b.ambition === 'romance' ? 0.08 : 0))) return;
+  if (!ra || !rb || ra.affection < 40 || rb.affection < 35 || ra.fam < 25) return false;
+  if (!sim.rng.chance(0.08 + compat * 0.1 + (a.ambition === 'romance' || b.ambition === 'romance' ? 0.08 : 0))) return false;
   a.partnerId = b.id; b.partnerId = a.id;
   ra.tag = 'partner'; rb.tag = 'partner'; ra.since = rb.since = day;
   const ev = sim.addEvent({ cat: 'family', type: 'romance', importance: 2, text: `${fullName(a)} and ${fullName(b)} began courting`, actors: [a.id, b.id], x: Math.round(a.x), y: Math.round(a.y) });
   sim.remember(a, `Fell for ${b.first}`, 0.8, 0.8, [b.id], ev.id);
   sim.remember(b, `Fell for ${a.first}`, 0.8, 0.8, [a.id], ev.id);
-  a.bubble = b.bubble = '❤'; a.bubbleUntil = b.bubbleUntil = sim.s.minute + 40;
+  return true;
 }
 
 export function resetDailyCounters(sim: Sim) {

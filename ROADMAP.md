@@ -33,10 +33,15 @@ Status legend: ✅ implemented and verified · 🟡 partial · ⬜ planned
 
 ## Next (highest value first)
 
-1. ⬜ Web Worker simulation + off-screen agent LOD → 250+ villagers.
-2. ⬜ Timeline tree view in the Lab, and "run until" (e.g. until next election).
-3. ⬜ Guilds and strikes; inheritance of houses and debts; schooling that shapes skills.
-4. ⬜ Character relationship graph view; family tree.
-5. ⬜ Ambient sound (wind, birds, market chatter) with a mute toggle.
-6. ⬜ Procedural world generator for entirely new worlds (other biomes, coastlines, multiple villages).
-7. ⬜ Optional LLM narrator settings panel (bring-your-own key, rephrasing only).
+Refine Westhaven before expanding outward. Findings behind this order (two simulated years, seeds 1847 and 7): wealth inequality climbs from Gini 0.21 to 0.83–0.88; bread spikes to 2–2.7× in winter; village mood stays within 59–66 whatever happens; the first week is the quietest (5–6 notable stories, one big one).
+
+1. ✅ Real conversations: 2–6 line exchanges grounded in what both speakers know and feel (10 Dec).
+2. ⬜ Balance pass: runaway inequality (taxes, wages, inheritance, spending by the rich), winter bread spikes, wider mood swings after weddings, deaths and disasters.
+3. ⬜ Storylines: feuds, courtships, business rivalries and secrets that build over weeks; the Chronicle follows them as serials; two seeded in week one.
+4. ⬜ Attachment: favourite villagers, family tree and relationship map, favourites first in the away digest.
+5. ⬜ Visible feelings on the map: mourning, celebrations, empty stalls in a shortage.
+6. ⬜ Optional LLM voice, spent only where the player is looking (followed villager, big moments, summaries): one call per conversation, small model for dialogue, larger for the historian, cached instructions, hourly cap with a visible counter, off above 2×, results saved with the world. Claude build: via the artifact's `sample` capability (no key). GitHub site: bring-your-own key kept in the browser.
+7. ⬜ Web Worker simulation + off-screen agent LOD → 250+ villagers.
+8. ⬜ A second village with trade and travel; procedural world generator.
+9. ⬜ Timeline tree view in the Lab, and "run until" (e.g. until next election).
+10. ⬜ Ambient sound with a mute toggle.

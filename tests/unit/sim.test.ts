@@ -237,3 +237,63 @@ describe('while you were away', () => {
     expect(a.hash()).toBe(b.hash());
   });
 });
+
+describe('conversations', () => {
+  const logs = (sim: Sim) => {
+    const seen = new Set<string>(); const out: { minute: number; a: number; b: number; lines: { by: number; text: string }[] }[] = [];
+    for (const a of sim.s.agents) for (const t of a.talk) {
+      if (!t.lines) continue;
+      const key = `${t.minute}:${Math.min(a.id, t.withId)},${Math.max(a.id, t.withId)}`;
+      if (!seen.has(key)) { seen.add(key); out.push({ minute: t.minute, a: a.id, b: t.withId, lines: t.lines }); }
+    }
+    return out;
+  };
+
+  it('are real exchanges between the two speakers', () => {
+    const sim = createWesthaven(7);
+    sim.runDays(4);
+    const convos = logs(sim);
+    expect(convos.length).toBeGreaterThan(80);
+    let backAndForth = 0;
+    for (const c of convos) {
+      expect(c.lines.length).toBeGreaterThanOrEqual(2);
+      expect(c.lines.length).toBeLessThanOrEqual(8);
+      for (const l of c.lines) { expect([c.a, c.b]).toContain(l.by); expect(l.text.trim().length).toBeGreaterThan(0); }
+      if (new Set(c.lines.map((l) => l.by)).size === 2) backAndForth++;
+    }
+    expect(backAndForth / convos.length).toBeGreaterThan(0.95);
+  });
+
+  it('never voice secrets or private memories', () => {
+    const sim = createWesthaven(1847);
+    sim.runDays(14);
+    const secrets = sim.s.events.filter((e) => e.secret).map((e) => e.text);
+    for (const c of logs(sim)) for (const l of c.lines) {
+      expect(l.text).not.toMatch(/Took coins from the treasury|Fell for|pocket treasury/);
+      for (const t of secrets) expect(l.text).not.toContain(t);
+    }
+  });
+
+  it('wording a conversation is pure: it never changes the world', async () => {
+    const { writeConversation } = await import('../../src/sim/dialogue');
+    const sim = createWesthaven(99);
+    sim.runDays(2);
+    const [a, b] = sim.living().filter((x) => x.occupation !== 'child');
+    const before = sim.hash();
+    const one = writeConversation(sim, { teller: a, listener: b, mood: 'good', argued: false }, 1234);
+    const two = writeConversation(sim, { teller: a, listener: b, mood: 'good', argued: false }, 1234);
+    expect(one).toEqual(two);
+    expect(sim.hash()).toBe(before);
+  });
+
+  it('people do not raise the same topic twice in a day', () => {
+    const sim = createWesthaven(7);
+    sim.runDays(3);
+    for (const a of sim.living()) {
+      // topics people raise (their work, prices, dreams), not greetings or answers to questions
+      const topic = /price of bread|of my own|putting aside|firmer hand|quiet evening|Felled|Ovens|forge has|quarry\.|Planting|crops|Harvest|past the hills|sweetheart\?|struggling\.|worried for my job|losing money/;
+      const said = a.talk.filter((t) => sim.s.minute - t.minute < 1440).flatMap((t) => (t.lines ?? []).filter((l) => l.by === a.id).flatMap((l) => l.text.split(/(?<=[.!?]) /)).filter((x) => topic.test(x)).map((x) => x.replace(/[\d.]+/g, '#')));
+      expect(new Set(said).size).toBe(said.length);
+    }
+  });
+});

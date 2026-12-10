@@ -513,7 +513,7 @@ export class Renderer {
     }
     if (act.kind === 'build') return 'hammer';
     if (act.kind === 'play') return 'play';
-    if (a.bubble && a.talkingTo >= 0) return 'talk';
+    if (a.talkingTo >= 0 && (a.bubble || a.script)) return 'talk';
     void BUSINESS_DEFS;
     return 'idle';
   }
@@ -692,12 +692,35 @@ export class Renderer {
     ctx.fillStyle = '#6b6a73'; ctx.fillRect(sx + 3, sy + 1.5, 1, 1); ctx.fillRect(sx + 5, sy + 1.5, 1, 1); ctx.fillRect(sx + 7, sy + 1.5, 1, 1);
   }
 
+  /** Split a line into at most two rows that fit maxW; the rest is cut with an ellipsis. */
+  private wrap(text: string, maxW: number): string[] {
+    const ctx = this.ctx;
+    const words = text.split(' ');
+    const rows: string[] = [];
+    let cur = '';
+    for (let i = 0; i < words.length; i++) {
+      const next = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(next).width <= maxW || !cur) { cur = next; continue; }
+      rows.push(cur); cur = words[i];
+      if (rows.length === 1) continue;
+    }
+    rows.push(cur);
+    if (rows.length > 2) {
+      let last = rows[1];
+      const rest = rows.slice(2).join(' ');
+      if (rest) last += ' ' + rest;
+      while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+      return [rows[0], last.trimEnd() + '…'];
+    }
+    return rows;
+  }
+
   private drawBubbles(sim: Sim, minute: number) {
     const ctx = this.ctx;
     const zoomed = this.cam.zoom >= 1.15;
     ctx.font = '600 9px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    type B = { sx: number; sy: number; text: string; tw: number; by: number; bx: number; name?: string };
+    type B = { sx: number; sy: number; rows: string[]; tw: number; h: number; by: number; bx: number; name?: string };
     const list: B[] = [];
     const tags: { sx: number; sy: number; name: string }[] = [];
     for (const a of sim.s.agents) {
@@ -708,16 +731,12 @@ export class Renderer {
       const d = this.disp.get(a.id);
       if (!d) continue;
       const sx = isoX(d.x, d.y), sy = isoY(d.x, d.y) - 30;
-      if (talking && !zoomed && !selected) {
-        this.puff(sx, sy); // far away: a small "…" puff instead of words
-        if (selected) tags.push({ sx, sy, name: a.first });
-        continue;
-      }
+      if (talking && !zoomed && !selected) { this.puff(sx, sy); continue; } // far away: a "…" puff instead of words
       if (!talking) { tags.push({ sx, sy, name: a.first }); continue; }
-      let text = a.bubble!;
-      if (text.length > 34) text = text.slice(0, 32) + '…';
-      const tw = Math.min(150, ctx.measureText(text).width + 12);
-      list.push({ sx, sy, text, tw, by: sy - 16, bx: sx - tw / 2, name: selected ? a.first : undefined });
+      const rows = this.wrap(a.bubble!, 128);
+      const tw = Math.max(...rows.map((r) => ctx.measureText(r).width)) + 12;
+      const h = 14 + (rows.length - 1) * 10;
+      list.push({ sx, sy, rows, tw, h, by: sy - 2 - h, bx: sx - tw / 2, name: selected ? a.first : undefined });
     }
     // Lay bubbles out front to back: the nearest speaker keeps the spot above their head,
     // anyone whose bubble would overlap is lifted above it and gets a short leader line.
@@ -731,46 +750,44 @@ export class Renderer {
       if (b.sx < left - 6 || b.sx > right + 6) continue; // speaker is off screen
       // in a crowd only the two nearest speakers get words; the rest show a quiet "…" puff
       if (!b.name && kept.filter(k => Math.abs(k.sx - b.sx) < 70 && Math.abs(k.sy - b.sy) < 50).length >= 2) { this.puff(b.sx, b.sy); continue; }
-      const x = Math.max(left, Math.min(right - b.tw, b.sx - b.tw / 2)), hgt = b.name ? 30 : 14;
+      const x = Math.max(left, Math.min(right - b.tw, b.sx - b.tw / 2));
+      const tagH = b.name ? 16 : 0;
       let pushes = 0;
       for (; pushes < 8; pushes++) {
-        const r = hits(x, b.by - (b.name ? 16 : 0), b.tw, hgt);
+        const r = hits(x, b.by - tagH, b.tw, b.h + tagH);
         if (!r) break;
-        b.by = r.y - 16;
+        b.by = r.y - 2 - b.h;
       }
-      // a crowd: a bubble that would have to climb over more than one other shows a quiet "…" puff instead
+      // a bubble that would have to climb over more than one other shows a quiet "…" puff instead
       if (pushes > 1 && !b.name) { this.puff(b.sx, b.sy); continue; }
       b.bx = x;
-      placed.push({ x, y: b.by - (b.name ? 16 : 0), w: b.tw, h: hgt });
+      placed.push({ x, y: b.by - tagH, w: b.tw, h: b.h + tagH });
       kept.push(b);
     }
-    list.length = 0; list.push(...kept);
-    for (const b of list) {
-      const lift = b.sy - 16 - b.by;
-      if (lift > 3) {
+    for (const b of kept) {
+      if (b.sy - 2 - b.h - b.by > 3) {
         ctx.strokeStyle = 'rgba(255,253,245,0.85)'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(b.sx, b.by + 14); ctx.lineTo(b.sx, b.sy + 1); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(b.sx, b.by + b.h); ctx.lineTo(b.sx, b.sy + 1); ctx.stroke();
       }
     }
-    for (const b of list.slice().reverse()) {
-      const bx = b.bx, by = b.by;
+    for (const b of kept.slice().reverse()) {
+      const { bx, by, h } = b;
       ctx.fillStyle = 'rgba(255,253,245,0.96)';
       ctx.strokeStyle = 'rgba(60,50,40,0.28)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.roundRect(bx, by, b.tw, 14, 7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(bx, by, b.tw, h, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(255,253,245,0.96)';
       const tx = Math.max(bx + 7, Math.min(bx + b.tw - 7, b.sx));
-      ctx.beginPath(); ctx.moveTo(tx - 3, by + 13.5); ctx.lineTo(tx, by + 18); ctx.lineTo(tx + 3, by + 13.5); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(tx - 3, by + h - 0.5); ctx.lineTo(tx, by + h + 4); ctx.lineTo(tx + 3, by + h - 0.5); ctx.fill();
       ctx.fillStyle = '#2b2a33'; ctx.textAlign = 'center';
-      ctx.fillText(b.text, bx + b.tw / 2, by + 7.5, b.tw - 6);
+      b.rows.forEach((row, i) => ctx.fillText(row, bx + b.tw / 2, by + 7.5 + i * 10));
       if (b.name) tags.push({ sx: bx + b.tw / 2, sy: by - 9, name: b.name });
     }
     for (const t of tags) {
       const tw = ctx.measureText(t.name).width + 10;
-      const ty = t.sy;
       ctx.fillStyle = 'rgba(43,42,51,0.88)';
-      ctx.beginPath(); ctx.roundRect(t.sx - tw / 2, ty - 7, tw, 13, 6.5); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(t.sx - tw / 2, t.sy - 7, tw, 13, 6.5); ctx.fill();
       ctx.fillStyle = '#f5eedb'; ctx.textAlign = 'center';
-      ctx.fillText(t.name, t.sx, ty - 0.5);
+      ctx.fillText(t.name, t.sx, t.sy - 0.5);
     }
     ctx.textAlign = 'start';
   }

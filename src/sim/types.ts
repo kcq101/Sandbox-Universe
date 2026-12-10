@@ -221,7 +221,9 @@ export interface Agent {
   bubble: string;
   bubbleUntil: number;
   nextThink: number;        // minute of next decision
-  talk: { minute: number; withId: number; line: string }[];
+  talk: { minute: number; withId: number; line: string; lines?: { by: number; text: string }[] }[];
+  /** lines still to say in the current conversation (absent in older saves) */
+  script?: { at: number; until: number; text: string }[];
   helpedFire: number;
 }
 

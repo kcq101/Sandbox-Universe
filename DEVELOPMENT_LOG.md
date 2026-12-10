@@ -50,3 +50,17 @@ Westhaven now keeps living when you leave, and tells you what happened when you 
 - Fixed a wording slip found while reading digests ("fed 1 struggling households").
 
 Tests: 22 unit, 32 end-to-end, all passing.
+
+## 10 December 2026 — real conversations
+
+The sponsor noticed that villagers only traded one-liners ("Did you hear?" … "Mm-hm."). Conversations are now short exchanges of 2–6 lines, played out a line every few game minutes above their heads and kept as transcripts under **Overheard** in each villager's panel.
+
+- **What they talk about** comes only from what the two speakers know and feel: news the simulation passes between them (with where the teller heard it, and doubt when confidence is low); disagreements when they believe different versions of the same event; their work, worries, prices, dreams, children, the coming election (each names their own preferred candidate) and recent things that happened to them, if the listener already knows. Listeners ask after spouses, work and children and get true answers. Replies depend on how the listener feels about the people involved, how much they trust the teller and their temperament. Friends, sweethearts, rivals, parents and children all greet and talk differently; children play.
+- **Nothing leaks.** Secrets and private memories (a crime, a crush, a refusal) are never said aloud; personal news is only mentioned to someone who already knows of it.
+- **Wording never changes the world.** Lines are chosen with hashes, not the simulation's dice, and the old random draws are kept, so a village plays out exactly as it did before (checked: events, relationships, beliefs, money and the dice state are identical after ten days on two seeds).
+- Bubbles now wrap onto two lines; lines by the same speaker are merged; nobody raises the same topic twice in a day.
+- Fixed while reading transcripts: rumours that lower-cased names ("Apparently hester Fennick…"), and an "election rigged" twist applied to non-election news.
+
+Also recorded the balance findings and the LLM plan in ROADMAP.md.
+
+Tests: 26 unit, 32 end-to-end, all passing.

@@ -66,6 +66,9 @@ export function smallTalk(a: Agent, b: Agent, s: SimState, seed: number): string
   return narrator.line({ kind: 'conversation', speaker: a.first, listener: b.first, facts: lines }, seed);
 }
 
+/** Lower-case a sentence's first word for use mid-sentence, unless it is a name. */
+const lcFirst = (t: string) => (/^(A|An|The|Builders|Villagers|Word)\b/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+
 /** Produce a distorted retelling of an event (rumor) */
 export function distortClaim(ev: SimEvent, s: SimState, rng: RNG, scapegoat: Agent | null): string {
   const t = ev.text;
@@ -75,15 +78,16 @@ export function distortClaim(ev: SimEvent, s: SimState, rng: RNG, scapegoat: Age
     case 'economy':
       if (ev.type === 'business_closed') return t.replace('closed', 'collapsed under debts');
       if (ev.type === 'business_opened') return t + ', backed by money nobody can account for';
-      return 'Word is ' + t.charAt(0).toLowerCase() + t.slice(1) + ', and it will only get worse';
+      return 'Word is ' + lcFirst(t) + ', and it will only get worse';
     case 'family':
       if (ev.type === 'romance') return t.replace('began courting', 'are secretly engaged');
       return t;
     case 'politics':
       if (ev.type === 'embezzlement' && scapegoat) return `${scapegoat.first} ${scapegoat.last} has been skimming coins from the treasury`;
-      return t + ' — though some say the count was rigged';
+      if (ev.type === 'elected' || ev.type === 'early_election') return t + ' — though some say the count was rigged';
+      return t + ' — and not for the reasons they give';
     default:
-      return 'Apparently ' + t.charAt(0).toLowerCase() + t.slice(1) + ', or so the story goes';
+      return 'Apparently ' + lcFirst(t) + ', or so the story goes';
   }
 }
 

@@ -263,3 +263,11 @@ select { flex: none; }
 .seg button { flex: 1; border: 0; background: transparent; padding: 8px 4px; border-radius: 9px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); line-height: 1.2; }
 .seg button.on { background: #fffaf0; color: var(--ink); box-shadow: 0 1px 3px rgba(60,45,25,0.12); }
 @media (max-width: 380px) { .away-stat .v { font-size: 16px; } .away-card h1 { font-size: 24px; } }
+
+/* overheard conversations */
+.convo { margin: 4px 0 10px; padding: 6px 10px 7px; background: #fffaf0; border: 1px solid var(--line); border-radius: 12px; }
+.convo-h { margin-bottom: 3px; }
+.convo-h .agent-link, .convo-h button { font-size: 12px; }
+.convo-l { font-size: 13.5px; line-height: 1.4; padding: 2px 0; }
+.convo-l b { font-weight: 600; color: var(--ink-soft); margin-right: 4px; }
+.convo-l.me b { color: var(--amber); }
